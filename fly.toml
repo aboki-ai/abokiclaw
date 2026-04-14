@@ -1,7 +1,7 @@
-# OpenClaw Fly.io deployment configuration
+# abokiclaw Fly.io deployment configuration (fork of openclaw/openclaw)
 # See https://fly.io/docs/reference/configuration/
 
-app = "openclaw"
+app = "abokiclaw"
 primary_region = "iad" # change to your closest region
 
 [build]
