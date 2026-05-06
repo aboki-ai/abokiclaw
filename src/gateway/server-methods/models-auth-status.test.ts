@@ -3,9 +3,13 @@ import type { AuthHealthSummary } from "../../agents/auth-health.js";
 import type { GatewayRequestHandlerOptions } from "./types.js";
 
 const mocks = vi.hoisted(() => ({
-  loadConfig: vi.fn(() => ({})),
-  resolveOpenClawAgentDir: vi.fn(() => "/tmp/agent"),
-  ensureAuthProfileStore: vi.fn(() => ({ profiles: {} })),
+  getRuntimeConfig: vi.fn(() => ({})),
+  resolveDefaultAgentDir: vi.fn(() => "/tmp/agent"),
+  ensureAuthProfileStore: vi.fn((agentDir?: string, options?: unknown) => {
+    void agentDir;
+    void options;
+    return { profiles: {} };
+  }),
   buildAuthHealthSummary: vi.fn(
     (): AuthHealthSummary => ({ now: 0, warnAfterMs: 0, profiles: [], providers: [] }),
   ),
@@ -13,16 +17,22 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("../../config/config.js", () => ({
-  loadConfig: mocks.loadConfig,
+  getRuntimeConfig: mocks.getRuntimeConfig,
 }));
 
-vi.mock("../../agents/agent-paths.js", () => ({
-  resolveOpenClawAgentDir: mocks.resolveOpenClawAgentDir,
+vi.mock("../../agents/agent-scope.js", () => ({
+  resolveDefaultAgentDir: mocks.resolveDefaultAgentDir,
 }));
 
-vi.mock("../../agents/auth-profiles.js", () => ({
-  ensureAuthProfileStore: mocks.ensureAuthProfileStore,
-}));
+vi.mock("../../agents/auth-profiles.js", async () => {
+  const actual = await vi.importActual<typeof import("../../agents/auth-profiles.js")>(
+    "../../agents/auth-profiles.js",
+  );
+  return {
+    ...actual,
+    ensureAuthProfileStore: mocks.ensureAuthProfileStore,
+  };
+});
 
 vi.mock("../../agents/auth-health.js", async () => {
   const actual = await vi.importActual<typeof import("../../agents/auth-health.js")>(
@@ -55,17 +65,44 @@ function createOptions(
     client: null,
     isWebchatConnect: () => false,
     respond,
-    context: {} as unknown,
+    context: { getRuntimeConfig: mocks.getRuntimeConfig } as unknown,
   } as unknown as GatewayRequestHandlerOptions & { respond: ReturnType<typeof vi.fn> };
 }
 
 const handler = modelsAuthStatusHandlers["models.authStatus"];
 
+function createOpenAiCodexOauthHealthSummary(): AuthHealthSummary {
+  const profile = {
+    profileId: "openai-codex:default",
+    provider: "openai-codex",
+    type: "oauth",
+    status: "ok",
+    expiresAt: 1_000_000,
+    remainingMs: 60_000,
+    source: "store",
+    label: "openai-codex:default",
+  } satisfies AuthHealthSummary["profiles"][number];
+  return {
+    now: 0,
+    warnAfterMs: 0,
+    profiles: [profile],
+    providers: [
+      {
+        provider: "openai-codex",
+        status: "ok",
+        expiresAt: 1_000_000,
+        remainingMs: 60_000,
+        profiles: [profile],
+      },
+    ],
+  };
+}
+
 describe("models.authStatus", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     invalidateModelAuthStatusCache();
-    mocks.loadConfig.mockReturnValue({});
+    mocks.getRuntimeConfig.mockReturnValue({});
     mocks.ensureAuthProfileStore.mockReturnValue({ profiles: {} });
     mocks.buildAuthHealthSummary.mockReturnValue({
       now: 0,
@@ -77,42 +114,7 @@ describe("models.authStatus", () => {
   });
 
   it("returns a serialisable snapshot on first call", async () => {
-    mocks.buildAuthHealthSummary.mockReturnValue({
-      now: 0,
-      warnAfterMs: 0,
-      profiles: [
-        {
-          profileId: "openai-codex:default",
-          provider: "openai-codex",
-          type: "oauth",
-          status: "ok",
-          expiresAt: 1_000_000,
-          remainingMs: 60_000,
-          source: "store",
-          label: "openai-codex:default",
-        },
-      ],
-      providers: [
-        {
-          provider: "openai-codex",
-          status: "ok",
-          expiresAt: 1_000_000,
-          remainingMs: 60_000,
-          profiles: [
-            {
-              profileId: "openai-codex:default",
-              provider: "openai-codex",
-              type: "oauth",
-              status: "ok",
-              expiresAt: 1_000_000,
-              remainingMs: 60_000,
-              source: "store",
-              label: "openai-codex:default",
-            },
-          ],
-        },
-      ],
-    });
+    mocks.buildAuthHealthSummary.mockReturnValue(createOpenAiCodexOauthHealthSummary());
 
     const opts = createOptions();
     await handler(opts);
@@ -195,43 +197,65 @@ describe("models.authStatus", () => {
     expect(mocks.loadProviderUsageSummary).not.toHaveBeenCalled();
   });
 
-  it("still returns providers when usage fetch fails", async () => {
-    mocks.buildAuthHealthSummary.mockReturnValue({
-      now: 0,
-      warnAfterMs: 0,
-      profiles: [
-        {
-          profileId: "openai-codex:default",
-          provider: "openai-codex",
-          type: "oauth",
-          status: "ok",
-          expiresAt: 1_000_000,
-          remainingMs: 60_000,
-          source: "store",
-          label: "openai-codex:default",
+  it("scopes external CLI auth overlays to configured providers", async () => {
+    mocks.getRuntimeConfig.mockReturnValue({
+      auth: {
+        profiles: {
+          "opencode-go:default": { provider: "opencode-go", mode: "api_key" },
         },
-      ],
-      providers: [
-        {
-          provider: "openai-codex",
-          status: "ok",
-          expiresAt: 1_000_000,
-          remainingMs: 60_000,
-          profiles: [
-            {
-              profileId: "openai-codex:default",
-              provider: "openai-codex",
-              type: "oauth",
-              status: "ok",
-              expiresAt: 1_000_000,
-              remainingMs: 60_000,
-              source: "store",
-              label: "openai-codex:default",
-            },
-          ],
+      },
+      agents: {
+        defaults: {
+          model: { primary: "opencode-go/kimi-k2.6" },
         },
-      ],
+      },
+      models: {
+        providers: {
+          "opencode-go": {
+            baseUrl: "https://example.test/v1",
+            auth: "api-key",
+            models: [],
+          },
+        },
+      },
     });
+
+    await handler(createOptions());
+
+    expect(mocks.ensureAuthProfileStore).toHaveBeenCalledWith(
+      "/tmp/agent",
+      expect.objectContaining({
+        externalCli: expect.objectContaining({
+          mode: "scoped",
+          allowKeychainPrompt: false,
+          config: expect.any(Object),
+          providerIds: expect.arrayContaining(["opencode-go"]),
+          profileIds: ["opencode-go:default"],
+        }),
+      }),
+    );
+    const [, options] = mocks.ensureAuthProfileStore.mock.calls[0] ?? [];
+    const externalCli = (options as { externalCli?: { providerIds?: string[] } }).externalCli;
+    expect(externalCli?.providerIds).not.toContain("claude-cli");
+  });
+
+  it("disables external CLI auth overlays when config has no provider signal", async () => {
+    await handler(createOptions());
+
+    expect(mocks.ensureAuthProfileStore).toHaveBeenCalledWith(
+      "/tmp/agent",
+      expect.objectContaining({
+        externalCli: expect.objectContaining({
+          mode: "none",
+          allowKeychainPrompt: false,
+          config: expect.any(Object),
+        }),
+      }),
+    );
+  });
+
+  it("still returns providers when usage fetch fails", async () => {
+    mocks.buildAuthHealthSummary.mockReturnValue(createOpenAiCodexOauthHealthSummary());
     mocks.loadProviderUsageSummary.mockRejectedValue(new Error("timeout"));
 
     const opts = createOptions();
@@ -296,30 +320,143 @@ describe("models.authStatus", () => {
     expect(serialised).not.toContain("rt-SECRET-REFRESH");
   });
 
-  it("skips env-backed OAuth providers (apiKey set in config) from missing synthesis", async () => {
-    // Provider configured `auth: "oauth"` with `apiKey` present (env-backed)
-    // must not be forwarded to buildAuthHealthSummary — doing so would flag
-    // it as missing even though env auth already satisfies it.
-    mocks.loadConfig.mockReturnValue({
+  it("skips env-backed OAuth providers (resolvable apiKey) from missing synthesis", async () => {
+    // Provider configured `auth: "oauth"` with a resolvable apiKey — env
+    // auth already satisfies it, so forwarding to buildAuthHealthSummary
+    // would flag it as missing and cry wolf. Inline string is the simplest
+    // "available" SecretInput for testing.
+    mocks.getRuntimeConfig.mockReturnValue({
       models: {
         providers: {
-          "openai-codex": { auth: "oauth", apiKey: { env: "OPENAI_OAUTH_TOKEN" } },
+          "openai-codex": { auth: "oauth", apiKey: "sk-xxxxx" },
         },
       },
     });
     await handler(createOptions());
-    // When the only configured provider is env-backed, we pass `undefined`
-    // (meaning "no filter"), not a filter containing it.
     const call = mocks.buildAuthHealthSummary.mock.calls[0] as unknown as
       | [{ providers?: string[] }]
       | undefined;
     expect(call?.[0]?.providers).toBeUndefined();
   });
 
+  it("still flags provider as missing when apiKey env SecretRef points at an unset env var", async () => {
+    // Config declares an env SecretRef but the referenced env var isn't
+    // set. We read process.env directly for env-source SecretRefs and fall
+    // through to the normal missing synthesis so the dashboard surfaces
+    // the broken config instead of masking it.
+    delete process.env.MODELS_AUTH_STATUS_TEST_MISSING_KEY;
+    mocks.getRuntimeConfig.mockReturnValue({
+      models: {
+        providers: {
+          "openai-codex": {
+            auth: "oauth",
+            apiKey: {
+              source: "env",
+              provider: "default",
+              id: "MODELS_AUTH_STATUS_TEST_MISSING_KEY",
+            },
+          },
+        },
+      },
+    });
+    await handler(createOptions());
+    const call = mocks.buildAuthHealthSummary.mock.calls[0] as unknown as
+      | [{ providers?: string[] }]
+      | undefined;
+    expect(call?.[0]?.providers).toEqual(["openai-codex"]);
+  });
+
+  it("env SecretRef pointing at a set env var is treated as env-backed", async () => {
+    process.env.MODELS_AUTH_STATUS_TEST_SET_KEY = "sk-real-value";
+    mocks.getRuntimeConfig.mockReturnValue({
+      models: {
+        providers: {
+          "openai-codex": {
+            auth: "oauth",
+            apiKey: {
+              source: "env",
+              provider: "default",
+              id: "MODELS_AUTH_STATUS_TEST_SET_KEY",
+            },
+          },
+        },
+      },
+    });
+    try {
+      await handler(createOptions());
+      const call = mocks.buildAuthHealthSummary.mock.calls[0] as unknown as
+        | [{ providers?: string[] }]
+        | undefined;
+      expect(call?.[0]?.providers).toBeUndefined();
+    } finally {
+      delete process.env.MODELS_AUTH_STATUS_TEST_SET_KEY;
+    }
+  });
+
+  it("env-backed escape hatch also applies to auth.profiles entries", async () => {
+    // auth.profiles loop must honor the env-backed skip from the
+    // models.providers loop — otherwise a provider with resolvable apiKey
+    // plus a matching auth.profiles entry re-adds itself and triggers the
+    // false-missing alert we just fixed.
+    mocks.getRuntimeConfig.mockReturnValue({
+      models: {
+        providers: {
+          "openai-codex": { auth: "oauth", apiKey: "sk-xxxxx" },
+        },
+      },
+      auth: {
+        profiles: {
+          "openai-codex:default": { provider: "openai-codex", mode: "oauth" },
+        },
+      },
+    });
+    await handler(createOptions());
+    const call = mocks.buildAuthHealthSummary.mock.calls[0] as unknown as
+      | [{ providers?: string[] }]
+      | undefined;
+    expect(call?.[0]?.providers).toBeUndefined();
+  });
+
+  it("normalizes expectsOAuth provider ids to match buildAuthHealthSummary", async () => {
+    // Config uses alias `z.ai`; buildAuthHealthSummary normalizes to `zai`.
+    // Without normalization, expectsOAuth.has(prov.provider) fires on the
+    // raw `z.ai` key but prov.provider is `zai`, so the "configured oauth
+    // but no oauth profile" signal silently skipped the alias path.
+    mocks.getRuntimeConfig.mockReturnValue({
+      models: { providers: { "z.ai": { auth: "oauth" } } },
+    });
+    mocks.buildAuthHealthSummary.mockReturnValue({
+      now: 0,
+      warnAfterMs: 0,
+      profiles: [],
+      providers: [
+        {
+          provider: "zai",
+          status: "static",
+          profiles: [
+            {
+              profileId: "zai:default",
+              provider: "zai",
+              type: "api_key",
+              status: "static",
+              source: "store",
+              label: "zai:default",
+            },
+          ],
+        },
+      ],
+    });
+    const opts = createOptions();
+    await handler(opts);
+    const [, payload] = opts.respond.mock.calls[0] ?? [];
+    const result = payload as ModelAuthStatusResult;
+    expect(result.providers[0]?.status).toBe("missing");
+  });
+
   it("flags provider configured auth:oauth but with only api_key profile as missing", async () => {
     // Config says provider should use OAuth; store has only an api_key
     // credential (e.g. operator switched modes but forgot to login).
-    mocks.loadConfig.mockReturnValue({
+    mocks.getRuntimeConfig.mockReturnValue({
       models: { providers: { anthropic: { auth: "oauth" } } },
     });
     mocks.buildAuthHealthSummary.mockReturnValue({
