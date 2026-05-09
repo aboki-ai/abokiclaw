@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { RealtimeVoiceProviderPlugin } from "../plugins/types.js";
+import { recordTalkObservabilityEvent } from "../talk/observability.js";
 import {
   REALTIME_VOICE_AUDIO_FORMAT_PCM16_24KHZ,
   type RealtimeVoiceBrowserAudioContract,
   type RealtimeVoiceProviderConfig,
   type RealtimeVoiceTool,
+  type RealtimeVoiceToolResultOptions,
 } from "../talk/provider-types.js";
 import {
   createRealtimeVoiceBridgeSession,
@@ -160,13 +162,16 @@ export function createTalkRealtimeRelaySession(
   enforceRelaySessionLimits(params.connId);
   const relaySessionId = randomUUID();
   const expiresAtMs = Date.now() + RELAY_SESSION_TTL_MS;
-  const talk = createTalkSessionController({
-    sessionId: relaySessionId,
-    mode: "realtime",
-    transport: "gateway-relay",
-    brain: "agent-consult",
-    provider: params.provider.id,
-  });
+  const talk = createTalkSessionController(
+    {
+      sessionId: relaySessionId,
+      mode: "realtime",
+      transport: "gateway-relay",
+      brain: "agent-consult",
+      provider: params.provider.id,
+    },
+    { onEvent: recordTalkObservabilityEvent },
+  );
   let relay: RelaySession | undefined;
   const emit = (event: TalkRealtimeRelayEventPayload, talkEvent?: TalkEventInput) =>
     broadcastToOwner(params.context, params.connId, {
@@ -382,10 +387,12 @@ export function submitTalkRealtimeRelayToolResult(params: {
   connId: string;
   callId: string;
   result: unknown;
+  options?: RealtimeVoiceToolResultOptions;
 }): void {
   const session = getRelaySession(params.relaySessionId, params.connId);
-  session.bridge.submitToolResult(params.callId, params.result);
+  session.bridge.submitToolResult(params.callId, params.result, params.options);
   const turnId = ensureRelayTurn(session);
+  const final = params.options?.willContinue !== true;
   broadcastToOwner(session.context, session.connId, {
     relaySessionId: session.id,
     type: "toolResult",
@@ -395,7 +402,7 @@ export function submitTalkRealtimeRelayToolResult(params: {
       callId: params.callId,
       turnId,
       payload: { result: params.result },
-      final: true,
+      final,
     }),
   });
 }
