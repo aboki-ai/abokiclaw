@@ -15,7 +15,7 @@ The overrides below take precedence over `AGENTS.md` whenever they conflict.
 
 ### Rebrand scope — exact divergence from upstream
 
-There are exactly **13 files** that differ between this fork and `upstream/main`. Verify any time with:
+There are exactly **14 files** that differ between this fork and `upstream/main`. Verify any time with:
 
 ```bash
 git fetch upstream
@@ -48,16 +48,17 @@ The expected list, by category:
 - `src/infra/openclaw-root.ts` — adds `"abokiclaw"` to `CORE_PACKAGE_NAMES` (alongside `"openclaw"`)
   so the runtime recognizes our package name as a core install. **One-line change**, do not regenerate.
 
-**5. Fork-only files (2 files)** — never in upstream, no conflict possible
+**5. Fork-only files (3 files)** — never in upstream, no conflict possible
 - `CLAUDE.md` — this file (regular file, not a symlink to AGENTS.md unlike upstream)
 - `pull.sh` — deploy script for the 3-gateway server setup (sufuri/gps/abuja)
+- `sync-mac.sh` — Mac-local sync script (this machine): fetch+merge+install+build+bounce LaunchAgent+push
 
 **Everything else is deliberately identical to upstream** so merges stay cheap: env vars (`OPENCLAW_*`,
 ~1170 files), state dir (`~/.openclaw/`, ~270 files), workspace package names (`@openclaw/*`, 85+ packages),
 CLI entry script (`openclaw.mjs`), Swift modules, internal identifiers, deeper UI strings (system messages,
 tool prefixes, talk avatars, i18n locale bundles), the favicon-32.png / apple-touch-icon.png / favicon.ico
 raster fallbacks, Dockerfile, Mac LaunchAgent path management. **Do not rename or restyle anything outside
-the 13 files above** without first updating this list — renames there create thousands of merge conflicts
+the 14 files above** without first updating this list — renames there create thousands of merge conflicts
 on every upstream pull and defeat the entire fork strategy.
 
 ### Local-only state outside the repo (track separately, not in git)
@@ -71,8 +72,20 @@ These exist on the user's Mac but aren't tracked here. Document them in this sec
 
 ### Upstream sync workflow — overrides AGENTS.md "no merge commits on main"
 The "main: no merge commits; rebase on latest origin/main" rule in `AGENTS.md` applies to openclaw
-maintainers, not this fork. This fork's sync model **is** merge commits:
+maintainers, not this fork. This fork's sync model **is** merge commits.
 
+**On this Mac, run:**
+```bash
+./sync-mac.sh           # full pipeline: fetch+merge+install+build+bounce LaunchAgent+push
+./sync-mac.sh --check   # just fetch and show new-commit count, no changes
+./sync-mac.sh --no-push  # local-only: skip the push to origin
+```
+
+`sync-mac.sh` automates the keep-ours-on-conflict policy for all 14 fork files (special-cases
+`package.json` to take upstream's `version` bump). It aborts on unexpected conflicts and tells you
+what to do.
+
+**Manual fallback** (if the script breaks):
 ```bash
 git fetch upstream
 git merge upstream/main
@@ -82,6 +95,7 @@ git merge upstream/main
 # else. Special case: in package.json, take upstream's `version` bump.
 pnpm install                       # if lockfile changed
 pnpm ui:build && pnpm build
+launchctl kickstart -k gui/$UID/ai.openclaw.gateway   # bounce daemon
 GIT_SSH_COMMAND="ssh -4" git push origin main
 
 # Re-confirm divergence list after the merge:
@@ -91,8 +105,8 @@ git diff --name-status upstream/main..HEAD
 ```
 
 There's also `pull.sh` in the repo for the deploy server (3 gateways: sufuri/gps/abuja). That script
-calls `git pull --rebase origin main` (not upstream merge) and then rebuilds + restarts. Use
-`./pull.sh --upstream` on the deploy server to also merge upstream/main during a sync.
+calls `git pull --rebase origin main` (not upstream merge) and then rebuilds + restarts via `nohup`.
+Use `./pull.sh --upstream` on the deploy server to also merge upstream/main during a sync.
 
 ### Not applicable to this fork — skip when AGENTS.md references them
 - Maintainer skills: `$openclaw-pr-maintainer`, `$openclaw-release-maintainer`, `$openclaw-ghsa-maintainer`,
