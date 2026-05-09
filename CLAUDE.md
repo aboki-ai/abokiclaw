@@ -15,11 +15,14 @@ The overrides below take precedence over `AGENTS.md` whenever they conflict.
 
 ### Rebrand scope — exact divergence from upstream
 
-There are exactly **14 files** that differ between this fork and `upstream/main`. Verify any time with:
+There are exactly **16 files** that differ between this fork and `upstream/main`. Verify any time with:
 
 ```bash
 git fetch upstream
-git diff --name-status upstream/main..HEAD
+git diff --name-status "$(git merge-base HEAD upstream/main)..HEAD"
+# Note: comparing against the merge-base avoids false positives from
+# unmerged upstream commits. `git diff upstream/main..HEAD` will look
+# inflated whenever upstream has advanced since your last merge.
 ```
 
 The expected list, by category:
@@ -48,17 +51,22 @@ The expected list, by category:
 - `src/infra/openclaw-root.ts` — adds `"abokiclaw"` to `CORE_PACKAGE_NAMES` (alongside `"openclaw"`)
   so the runtime recognizes our package name as a core install. **One-line change**, do not regenerate.
 
-**5. Fork-only files (3 files)** — never in upstream, no conflict possible
+**5. Fork-only files (5 files)** — never in upstream, no conflict possible
 - `CLAUDE.md` — this file (regular file, not a symlink to AGENTS.md unlike upstream)
 - `pull.sh` — deploy script for the 3-gateway server setup (sufuri/gps/abuja)
 - `sync-mac.sh` — Mac-local sync script (this machine): fetch+merge+install+build+bounce LaunchAgent+push
+- `install.sh` — public one-liner installer served at `https://abokiclaw.esys.ng/install.sh`. **Note:**
+  upstream has its own `scripts/install.sh` (~90 KB, npm-based). Ours is at the repo root, ~290 lines,
+  and clones+builds from source. Different file paths, no conflict.
+- `scripts/publish-installer.sh` — uploads `install.sh` to the abokiclaw.esys.ng web server. Reads
+  config from `.env.publish` (kept out of git via `.git/info/exclude`).
 
 **Everything else is deliberately identical to upstream** so merges stay cheap: env vars (`OPENCLAW_*`,
 ~1170 files), state dir (`~/.openclaw/`, ~270 files), workspace package names (`@openclaw/*`, 85+ packages),
 CLI entry script (`openclaw.mjs`), Swift modules, internal identifiers, deeper UI strings (system messages,
 tool prefixes, talk avatars, i18n locale bundles), the favicon-32.png / apple-touch-icon.png / favicon.ico
 raster fallbacks, Dockerfile, Mac LaunchAgent path management. **Do not rename or restyle anything outside
-the 14 files above** without first updating this list — renames there create thousands of merge conflicts
+the 16 files above** without first updating this list — renames there create thousands of merge conflicts
 on every upstream pull and defeat the entire fork strategy.
 
 ### Local-only state outside the repo (track separately, not in git)
@@ -67,8 +75,11 @@ These exist on the user's Mac but aren't tracked here. Document them in this sec
 - `~/Library/LaunchAgents/ai.openclaw.gateway.plist` — `ProgramArguments` rewritten to point at
   `/Users/mannir/esystems/abokiclaw/dist/index.js` instead of the global npm install. Backup at
   `ai.openclaw.gateway.plist.bak.<epoch>` if you ever need to revert.
+- `~/.openclaw/openclaw.json` — gateway `auth.mode` set to `"none"` (was `"token"`); the token is
+  preserved in the file so you can flip back. Bind is `loopback`, so this is localhost-only.
 - `.git/info/exclude` — local-only ignores: conversation `/export` files (`2026-*-help-me-to-clone-this-*.txt`),
-  `.playwright-mcp/`, `abokiclaw-*.png` screenshots from playwright runs.
+  `.playwright-mcp/`, `abokiclaw-*.png` screenshots from playwright runs, `.env.publish` (config for
+  `scripts/publish-installer.sh`).
 
 ### Upstream sync workflow — overrides AGENTS.md "no merge commits on main"
 The "main: no merge commits; rebase on latest origin/main" rule in `AGENTS.md` applies to openclaw
