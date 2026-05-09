@@ -13,25 +13,61 @@ The overrides below take precedence over `AGENTS.md` whenever they conflict.
 - `upstream` = `https://github.com/openclaw/openclaw.git` (read-only source, fully unshallowed)
 - `gh` queries: use `repo:manniru/abokiclaw`, not `repo:openclaw/openclaw`
 
-### Rebrand scope — only 8 files diverge from upstream
+### Rebrand scope — exact divergence from upstream
 
-Top-level metadata:
-- `package.json` — `name: abokiclaw`, `bin.abokiclaw`, repo URLs (take upstream's `version` bump on merge)
-- `README.md` — abokiclaw branding
+There are exactly **13 files** that differ between this fork and `upstream/main`. Verify any time with:
+
+```bash
+git fetch upstream
+git diff --name-status upstream/main..HEAD
+```
+
+The expected list, by category:
+
+**1. Top-level metadata (4 files)** — branding identifiers
+- `package.json` — `name: abokiclaw`, `bin.abokiclaw`, repo URLs. **Take upstream's `version` bump on merge.**
+- `README.md` — abokiclaw-branded content + sync workflow docs
 - `fly.toml` — `app = "abokiclaw"`
 - `appcast.xml` — channel title
 
-User-visible UI labels (control-ui, served at `http://<gateway>/chat?session=…`):
+**2. User-visible UI labels (4 files)** — strings shown in the browser
 - `ui/index.html` — `<title>AbokiClaw Control</title>` (browser tab)
 - `ui/src/ui/views/login-gate.ts` — login screen logo `alt` + title
 - `ui/src/ui/components/dashboard-header.ts` — breadcrumb root link text
-- `ui/src/ui/app-render.ts` — sidebar brand logo `alt` + title
+- `ui/src/ui/app-render.ts` — sidebar brand logo `alt` + title (2 spots)
 
-Everything else is **deliberately identical to upstream**: env vars (`OPENCLAW_*`, ~1170 files), state dir
-(`~/.openclaw/`, ~270 files), workspace package names (`@openclaw/*`, 85+ packages), CLI entry script
-(`openclaw.mjs`), Swift modules, internal identifiers, deeper UI strings (system messages, tool prefixes,
-talk avatars, locale files). **Do not rename them.** Renaming creates thousands of merge conflicts on every
-upstream pull, defeating the entire fork strategy.
+**3. UI theme assets (2 files)** — visual brand
+- `ui/src/styles/base.css` — default theme accent changed red → green:
+  - dark `:root` (lines 36–94): `#ff5c5c` → `#22c55e`, hover `#ff7070` → `#4ade80`, matching rgba()
+  - light `:root[data-theme-mode="light"]` (lines 152–191): `#dc2626` → `#16a34a`, hover `#ef4444` → `#22c55e`
+  - `--destructive`/`--danger` deliberately kept red — do not touch on merge
+  - other themes (`openknot`, `dash`) keep their own palettes
+- `ui/public/favicon.svg` — green-themed robot icon (replaces red lobster)
+
+**4. Core source (1 file)** — fork-recognition shim
+- `src/infra/openclaw-root.ts` — adds `"abokiclaw"` to `CORE_PACKAGE_NAMES` (alongside `"openclaw"`)
+  so the runtime recognizes our package name as a core install. **One-line change**, do not regenerate.
+
+**5. Fork-only files (2 files)** — never in upstream, no conflict possible
+- `CLAUDE.md` — this file (regular file, not a symlink to AGENTS.md unlike upstream)
+- `pull.sh` — deploy script for the 3-gateway server setup (sufuri/gps/abuja)
+
+**Everything else is deliberately identical to upstream** so merges stay cheap: env vars (`OPENCLAW_*`,
+~1170 files), state dir (`~/.openclaw/`, ~270 files), workspace package names (`@openclaw/*`, 85+ packages),
+CLI entry script (`openclaw.mjs`), Swift modules, internal identifiers, deeper UI strings (system messages,
+tool prefixes, talk avatars, i18n locale bundles), the favicon-32.png / apple-touch-icon.png / favicon.ico
+raster fallbacks, Dockerfile, Mac LaunchAgent path management. **Do not rename or restyle anything outside
+the 13 files above** without first updating this list — renames there create thousands of merge conflicts
+on every upstream pull and defeat the entire fork strategy.
+
+### Local-only state outside the repo (track separately, not in git)
+
+These exist on the user's Mac but aren't tracked here. Document them in this section if you change them:
+- `~/Library/LaunchAgents/ai.openclaw.gateway.plist` — `ProgramArguments` rewritten to point at
+  `/Users/mannir/esystems/abokiclaw/dist/index.js` instead of the global npm install. Backup at
+  `ai.openclaw.gateway.plist.bak.<epoch>` if you ever need to revert.
+- `.git/info/exclude` — local-only ignores: conversation `/export` files (`2026-*-help-me-to-clone-this-*.txt`),
+  `.playwright-mcp/`, `abokiclaw-*.png` screenshots from playwright runs.
 
 ### Upstream sync workflow — overrides AGENTS.md "no merge commits on main"
 The "main: no merge commits; rebase on latest origin/main" rule in `AGENTS.md` applies to openclaw
@@ -40,12 +76,23 @@ maintainers, not this fork. This fork's sync model **is** merge commits:
 ```bash
 git fetch upstream
 git merge upstream/main
-# Conflicts appear only in the 4 rebrand files above.
-# Keep ours, except take upstream's `version` bump in package.json.
+# Conflicts appear only in the rebrand files listed above (typically just
+# package.json + README.md + occasional ui/* hits when upstream restyles).
+# Resolution rule: keep ours for those files, take upstream for everything
+# else. Special case: in package.json, take upstream's `version` bump.
 pnpm install                       # if lockfile changed
 pnpm ui:build && pnpm build
 GIT_SSH_COMMAND="ssh -4" git push origin main
+
+# Re-confirm divergence list after the merge:
+git diff --name-status upstream/main..HEAD
+# If a file shows up here that isn't in the table above, decide intentionally:
+# either revert the change (take upstream) or add it to the table.
 ```
+
+There's also `pull.sh` in the repo for the deploy server (3 gateways: sufuri/gps/abuja). That script
+calls `git pull --rebase origin main` (not upstream merge) and then rebuilds + restarts. Use
+`./pull.sh --upstream` on the deploy server to also merge upstream/main during a sync.
 
 ### Not applicable to this fork — skip when AGENTS.md references them
 - Maintainer skills: `$openclaw-pr-maintainer`, `$openclaw-release-maintainer`, `$openclaw-ghsa-maintainer`,
