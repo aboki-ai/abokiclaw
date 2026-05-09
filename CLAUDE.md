@@ -13,16 +13,25 @@ The overrides below take precedence over `AGENTS.md` whenever they conflict.
 - `upstream` = `https://github.com/openclaw/openclaw.git` (read-only source, fully unshallowed)
 - `gh` queries: use `repo:manniru/abokiclaw`, not `repo:openclaw/openclaw`
 
-### Rebrand scope — only 4 files diverge from upstream
-- `package.json` — `name: abokiclaw`, `bin.abokiclaw`, repo URLs
+### Rebrand scope — only 8 files diverge from upstream
+
+Top-level metadata:
+- `package.json` — `name: abokiclaw`, `bin.abokiclaw`, repo URLs (take upstream's `version` bump on merge)
 - `README.md` — abokiclaw branding
 - `fly.toml` — `app = "abokiclaw"`
 - `appcast.xml` — channel title
 
+User-visible UI labels (control-ui, served at `http://<gateway>/chat?session=…`):
+- `ui/index.html` — `<title>AbokiClaw Control</title>` (browser tab)
+- `ui/src/ui/views/login-gate.ts` — login screen logo `alt` + title
+- `ui/src/ui/components/dashboard-header.ts` — breadcrumb root link text
+- `ui/src/ui/app-render.ts` — sidebar brand logo `alt` + title
+
 Everything else is **deliberately identical to upstream**: env vars (`OPENCLAW_*`, ~1170 files), state dir
 (`~/.openclaw/`, ~270 files), workspace package names (`@openclaw/*`, 85+ packages), CLI entry script
-(`openclaw.mjs`), Swift modules, internal identifiers. **Do not rename them.** Renaming creates thousands
-of merge conflicts on every upstream pull, defeating the entire fork strategy.
+(`openclaw.mjs`), Swift modules, internal identifiers, deeper UI strings (system messages, tool prefixes,
+talk avatars, locale files). **Do not rename them.** Renaming creates thousands of merge conflicts on every
+upstream pull, defeating the entire fork strategy.
 
 ### Upstream sync workflow — overrides AGENTS.md "no merge commits on main"
 The "main: no merge commits; rebase on latest origin/main" rule in `AGENTS.md` applies to openclaw
