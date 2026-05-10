@@ -8,10 +8,9 @@
 #   ./pull.sh --upstream     # also merge upstream/main (openclaw) before rebuild
 #   ./pull.sh --restart-only # skip pull/install/build, just restart gateways
 #
-# Manages 3 isolated gateways:
-#   sufuri  -> ~/.openclaw-sufuri/  port 18789  https://sufuribot.esys.ng
-#   gps     -> ~/.openclaw-gps/     port 18790  https://gpsbot.esys.ng
-#   abuja   -> ~/.openclaw-abuja/   port 18793  https://abujabot.esys.ng
+# Manages isolated gateways listed in GATEWAYS below.
+# Each entry: name|home|port|log
+# To add a new gateway, run ./new-agent.sh <name> ... and update GATEWAYS here.
 
 set -euo pipefail
 
@@ -23,6 +22,7 @@ GATEWAYS=(
   "sufuri|/root/.openclaw-sufuri|18789|/tmp/openclaw-sufuri-gateway.log"
   "gps|/root/.openclaw-gps|18790|/tmp/openclaw-gps-gateway.log"
   "abuja|/root/.openclaw-abuja|18793|/tmp/openclaw-abuja-gateway.log"
+  "npay|/root/.openclaw-npay|18794|/tmp/openclaw-npay-gateway.log"
 )
 
 DO_RESTART=1
@@ -63,8 +63,11 @@ stop_gateways() {
   done
   pkill -9 -f "node.*scripts/run-node.mjs gateway run" 2>/dev/null || true
   if [[ $stopped -eq 1 ]]; then
+    # Build a regex like ":(18789|18790|18793|18794) " from GATEWAYS
+    local port_re
+    port_re=$(printf '%s|' "${GATEWAYS[@]}" | awk -F'|' '{for(i=3;i<=NF;i+=4) printf "%s|",$i}' | sed 's/|$//')
     for _ in {1..15}; do
-      ss -ltnp 2>/dev/null | grep -qE ':(18789|18790|18793) ' || break
+      ss -ltnp 2>/dev/null | grep -qE ":(${port_re}) " || break
       sleep 1
     done
   fi
@@ -74,7 +77,7 @@ start_gateways() {
   for entry in "${GATEWAYS[@]}"; do
     IFS='|' read -r name home port logfile <<< "$entry"
     log "starting $name (port $port, OPENCLAW_HOME=$home)"
-    OPENCLAW_HOME="$home" GEMINI_CLI_TRUST_WORKSPACE=true \
+    OPENCLAW_HOME="$home" GEMINI_CLI_TRUST_WORKSPACE=true OPENCLAW_ALLOW_ROOT=1 \
       nohup pnpm openclaw gateway run --bind lan --port "$port" --force \
       > "$logfile" 2>&1 &
     disown
