@@ -15,7 +15,7 @@ The overrides below take precedence over `AGENTS.md` whenever they conflict.
 
 ### Rebrand scope — exact divergence from upstream
 
-There are exactly **22 files** that differ between this fork and `upstream/main`. Verify any time with:
+There are exactly **23 files** that differ between this fork and `upstream/main`. Verify any time with:
 
 ```bash
 git fetch upstream
@@ -69,10 +69,11 @@ log prefixes, and error-recovery hints are deliberately left untouched. The bann
 only place a new user notices the product name on first run; chasing every internal mention would 5–10×
 the merge-conflict surface for no real branding gain.
 
-**5. Fork-only files (5 files)** — never in upstream, no conflict possible
+**5. Fork-only files (6 files)** — never in upstream, no conflict possible
 - `CLAUDE.md` — this file (regular file, not a symlink to AGENTS.md unlike upstream)
 - `pull.sh` — deploy script for the 3-gateway server setup (sufuri/gps/abuja)
 - `sync-mac.sh` — Mac-local sync script (this machine): fetch+merge+install+build+bounce LaunchAgent+push
+- `new-agent.sh` — provisions a new isolated openclaw gateway on a deploy VM
 - `install.sh` — public one-liner installer served at `https://abokiclaw.esys.ng/install.sh`. **Note:**
   upstream has its own `scripts/install.sh` (~90 KB, npm-based). Ours is at the repo root, ~290 lines,
   and clones+builds from source. Different file paths, no conflict.
@@ -84,7 +85,7 @@ the merge-conflict surface for no real branding gain.
 CLI entry script (`openclaw.mjs`), Swift modules, internal identifiers, deeper UI strings (system messages,
 tool prefixes, talk avatars, i18n locale bundles), the favicon-32.png / apple-touch-icon.png / favicon.ico
 raster fallbacks, Dockerfile, Mac LaunchAgent path management. **Do not rename or restyle anything outside
-the 22 files above** without first updating this list — renames there create thousands of merge conflicts
+the 23 files above** without first updating this list — renames there create thousands of merge conflicts
 on every upstream pull and defeat the entire fork strategy.
 
 ### Local-only state outside the repo (track separately, not in git)
