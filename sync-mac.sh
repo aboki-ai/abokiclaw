@@ -51,7 +51,16 @@ OURS_FILES=(
   "fly.toml"
   "appcast.xml"
   "pull.sh"
+  "sync-mac.sh"
+  "install.sh"
+  "scripts/publish-installer.sh"
   "src/infra/openclaw-root.ts"
+  "src/cli/banner.ts"
+  "src/cli/banner.test.ts"
+  "src/cli/tagline.ts"
+  "src/commands/onboard-helpers.ts"
+  "src/wizard/setup.ts"
+  "src/wizard/setup.security-note.ts"
   "ui/index.html"
   "ui/public/favicon.svg"
   "ui/src/styles/base.css"
@@ -190,7 +199,7 @@ fi
 
 # ---------- 3. verify divergence ----------
 
-log "verifying divergence list (expect exactly the 16 tracked files)"
+log "verifying divergence list (expect exactly the 22 tracked files)"
 # Compare against the merge-base, not upstream/main, so unmerged upstream
 # commits don't show up as false positives.
 MERGE_BASE="$(git merge-base HEAD upstream/main)"
@@ -198,8 +207,8 @@ DIVERGENCE_LIST="$(git diff --name-status "$MERGE_BASE..HEAD")"
 DIVERGENCE_COUNT="$(printf '%s\n' "$DIVERGENCE_LIST" | wc -l | tr -d ' ')"
 printf '%s\n' "$DIVERGENCE_LIST" | sed 's/^/  /'
 echo ""
-if [[ "$DIVERGENCE_COUNT" -ne 16 ]]; then
-  warn "divergence is $DIVERGENCE_COUNT files, expected 16 — review the list above and CLAUDE.md (decide intentionally: revert or add to CLAUDE.md)"
+if [[ "$DIVERGENCE_COUNT" -ne 22 ]]; then
+  warn "divergence is $DIVERGENCE_COUNT files, expected 22 — review the list above and CLAUDE.md (decide intentionally: revert or add to CLAUDE.md)"
 fi
 
 # ---------- 4. install ----------

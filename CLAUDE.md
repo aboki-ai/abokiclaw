@@ -15,7 +15,7 @@ The overrides below take precedence over `AGENTS.md` whenever they conflict.
 
 ### Rebrand scope — exact divergence from upstream
 
-There are exactly **16 files** that differ between this fork and `upstream/main`. Verify any time with:
+There are exactly **22 files** that differ between this fork and `upstream/main`. Verify any time with:
 
 ```bash
 git fetch upstream
@@ -28,7 +28,9 @@ git diff --name-status "$(git merge-base HEAD upstream/main)..HEAD"
 The expected list, by category:
 
 **1. Top-level metadata (4 files)** — branding identifiers
-- `package.json` — `name: abokiclaw`, `bin.abokiclaw`, repo URLs. **Take upstream's `version` bump on merge.**
+- `package.json` — `name: abokiclaw`, `bin.abokiclaw`, repo URLs, **plus** `abokiclaw` and
+  `abokiclaw:rpc` pnpm script aliases (so `pnpm abokiclaw onboard` works as well as `pnpm openclaw …`).
+  **Take upstream's `version` bump on merge.**
 - `README.md` — abokiclaw-branded content + sync workflow docs
 - `fly.toml` — `app = "abokiclaw"`
 - `appcast.xml` — channel title
@@ -47,9 +49,25 @@ The expected list, by category:
   - other themes (`openknot`, `dash`) keep their own palettes
 - `ui/public/favicon.svg` — green-themed robot icon (replaces red lobster)
 
-**4. Core source (1 file)** — fork-recognition shim
+**4. Core source (7 files)** — fork-recognition shim + CLI banner/wizard rebrand
 - `src/infra/openclaw-root.ts` — adds `"abokiclaw"` to `CORE_PACKAGE_NAMES` (alongside `"openclaw"`)
   so the runtime recognizes our package name as a core install. **One-line change**, do not regenerate.
+- `src/cli/banner.ts` — title constant `"🦞 AbokiClaw"`, OPENCLAW pixel-art removed (kept border bars),
+  brand label `"🦞 ABOKICLAW 🦞"`.
+- `src/cli/banner.test.ts` — 3 test expectations updated to match the new banner strings.
+- `src/cli/tagline.ts` — `DEFAULT_TAGLINE = "All your chats, one AbokiClaw."`. Only one line touched;
+  the rest of the tagline pool is left as upstream.
+- `src/commands/onboard-helpers.ts` — `printWizardHeader` had a duplicate copy of the OPENCLAW pixel-art
+  (separate from `banner.ts`); same simplification applied.
+- `src/wizard/setup.ts` — `prompter.intro("AbokiClaw setup")` (one line, line 186).
+- `src/wizard/setup.security-note.ts` — security disclaimer prose (4 "OpenClaw" → "AbokiClaw") and
+  the two CLI command examples (`openclaw security audit …` → `abokiclaw security audit …`).
+  Keep the opening "AbokiClaw is a fork of openclaw…" framing on upstream merges so credit stays visible.
+
+**Note:** deeper "OpenClaw" / "openclaw" mentions in status messages, version-mismatch warnings, internal
+log prefixes, and error-recovery hints are deliberately left untouched. The banner + wizard surface is the
+only place a new user notices the product name on first run; chasing every internal mention would 5–10×
+the merge-conflict surface for no real branding gain.
 
 **5. Fork-only files (5 files)** — never in upstream, no conflict possible
 - `CLAUDE.md` — this file (regular file, not a symlink to AGENTS.md unlike upstream)
@@ -66,7 +84,7 @@ The expected list, by category:
 CLI entry script (`openclaw.mjs`), Swift modules, internal identifiers, deeper UI strings (system messages,
 tool prefixes, talk avatars, i18n locale bundles), the favicon-32.png / apple-touch-icon.png / favicon.ico
 raster fallbacks, Dockerfile, Mac LaunchAgent path management. **Do not rename or restyle anything outside
-the 16 files above** without first updating this list — renames there create thousands of merge conflicts
+the 22 files above** without first updating this list — renames there create thousands of merge conflicts
 on every upstream pull and defeat the entire fork strategy.
 
 ### Local-only state outside the repo (track separately, not in git)
