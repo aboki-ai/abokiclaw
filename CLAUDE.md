@@ -15,7 +15,7 @@ The overrides below take precedence over `AGENTS.md` whenever they conflict.
 
 ### Rebrand scope — exact divergence from upstream
 
-There are exactly **23 files** that differ between this fork and `upstream/main`. Verify any time with:
+There are exactly **24 files** that differ between this fork and `upstream/main`. Verify any time with:
 
 ```bash
 git fetch upstream
@@ -49,9 +49,13 @@ The expected list, by category:
   - other themes (`openknot`, `dash`) keep their own palettes
 - `ui/public/favicon.svg` — green-themed robot icon (replaces red lobster)
 
-**4. Core source (7 files)** — fork-recognition shim + CLI banner/wizard rebrand
+**4. Core source (8 files)** — fork-recognition shims + CLI banner/wizard rebrand
 - `src/infra/openclaw-root.ts` — adds `"abokiclaw"` to `CORE_PACKAGE_NAMES` (alongside `"openclaw"`)
   so the runtime recognizes our package name as a core install. **One-line change**, do not regenerate.
+- `src/version.ts` — same shim for version resolution: `CORE_PACKAGE_NAME = "openclaw"` →
+  `CORE_PACKAGE_NAMES = new Set(["openclaw", "abokiclaw"])`, plus the corresponding `.has()` check.
+  Without this, the runtime reads version as `0.0.0` from a `package.json` named `abokiclaw`, and
+  the version-mismatch guard refuses to start the gateway against a config last written by upstream.
 - `src/cli/banner.ts` — title constant `"🦞 AbokiClaw"`, OPENCLAW pixel-art removed (kept border bars),
   brand label `"🦞 ABOKICLAW 🦞"`.
 - `src/cli/banner.test.ts` — 3 test expectations updated to match the new banner strings.
@@ -85,7 +89,7 @@ the merge-conflict surface for no real branding gain.
 CLI entry script (`openclaw.mjs`), Swift modules, internal identifiers, deeper UI strings (system messages,
 tool prefixes, talk avatars, i18n locale bundles), the favicon-32.png / apple-touch-icon.png / favicon.ico
 raster fallbacks, Dockerfile, Mac LaunchAgent path management. **Do not rename or restyle anything outside
-the 23 files above** without first updating this list — renames there create thousands of merge conflicts
+the 24 files above** without first updating this list — renames there create thousands of merge conflicts
 on every upstream pull and defeat the entire fork strategy.
 
 ### Local-only state outside the repo (track separately, not in git)
