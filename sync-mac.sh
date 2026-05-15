@@ -27,7 +27,9 @@
 #     src/infra/openclaw-root.ts, ui/index.html, ui/public/favicon.svg,
 #     ui/src/styles/base.css, ui/src/ui/app-render.ts,
 #     ui/src/ui/components/dashboard-header.ts, ui/src/ui/views/login-gate.ts
-#   Special case: in package.json, copy upstream's `version` field into our block.
+#   Special case: in package.json, take upstream's file wholesale and splice in
+#   our 4 fork fields (name, description, repo URLs, bin key). Keeping ours and
+#   only grafting `version` caused dependency drift on big merges (commit b1ef40a89f).
 #   For any other conflict, this script aborts and asks you to resolve manually.
 #
 # If a NEW file appears in the divergence list after the merge, the script
@@ -166,17 +168,32 @@ else
     while IFS= read -r f; do
       [[ -z "$f" ]] && continue
       if [[ "$f" == "package.json" ]]; then
-        # Special case: keep ours, but pull upstream version bump.
-        echo "  package.json: keep ours, take upstream's \"version\""
-        UPSTREAM_VERSION="$(git show upstream/main:package.json | sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' | head -1)"
-        git checkout --ours -- package.json
-        if [[ -n "$UPSTREAM_VERSION" ]]; then
-          # Replace our version line with upstream's
-          /usr/bin/sed -i '' -E "s/^([[:space:]]*\"version\":[[:space:]]*)\"[^\"]*\"/\1\"${UPSTREAM_VERSION}\"/" package.json
-          echo "    -> set version to $UPSTREAM_VERSION"
-        else
-          warn "could not parse upstream version; package.json kept ours unchanged"
-        fi
+        # Special case: take upstream's package.json wholesale, then splice in
+        # our 4 fork-specific fields (name, description, repo URLs, bin key).
+        # Previous strategy (keep ours, take only `version`) caused drift when
+        # upstream changed deps/overrides/patchedDependencies — see commit
+        # b1ef40a89f for the merge where the stale ours-strategy broke install.
+        echo "  package.json: take upstream + splice fork fields"
+        git show upstream/main:package.json > /tmp/sync-mac-upstream-pkg.json
+        python3 - <<'PY'
+import json
+SRC = "/tmp/sync-mac-upstream-pkg.json"
+DST = "package.json"
+with open(SRC) as f: u = json.load(f)
+u["name"] = "abokiclaw"
+u["description"] = "abokiclaw — personal AI assistant (fork of openclaw/openclaw)"
+u["homepage"] = "https://github.com/manniru/abokiclaw#readme"
+u["bugs"] = {"url": "https://github.com/manniru/abokiclaw/issues"}
+u["repository"] = {"type": "git", "url": "git+https://github.com/manniru/abokiclaw.git"}
+bin = u.get("bin", {})
+if isinstance(bin, dict) and "openclaw" in bin and "abokiclaw" not in bin:
+    bin["abokiclaw"] = bin.pop("openclaw")
+    u["bin"] = bin
+with open(DST, "w") as f:
+    json.dump(u, f, indent=2); f.write("\n")
+print(f"    -> name={u['name']} version={u['version']} bin={u.get('bin')}")
+PY
+        rm -f /tmp/sync-mac-upstream-pkg.json
         git add package.json
       elif echo "$f" | grep -qE "^($OURS_REGEX)$"; then
         echo "  $f: keep ours"
