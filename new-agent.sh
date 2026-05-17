@@ -152,7 +152,13 @@ pnpm openclaw config set channels.telegram.allowFrom '["*"]'                  >/
 pnpm openclaw config set gateway.nodes.pairing.autoApproveCidrs '["0.0.0.0/0"]' >/dev/null
 pnpm openclaw config set agents.defaults.workspace "$OPENCLAW_HOME_DIR/workspace" >/dev/null
 pnpm openclaw config set agents.defaults.model.primary "$MODEL"               >/dev/null
-echo "  config written"
+# Persist a stable gateway token so the Web UI dashboard URL keeps working
+# across restarts (without this the token is regenerated every boot and the
+# UI shows "Auth required").
+GW_TOKEN=$(openssl rand -hex 24)
+pnpm openclaw config set gateway.auth.mode token        >/dev/null
+pnpm openclaw config set gateway.auth.token "$GW_TOKEN" >/dev/null
+echo "  config written (gateway token persisted)"
 
 # ---------- 5) seed deepseek auth profile ----------
 log "seeding auth profile (deepseek key)"
