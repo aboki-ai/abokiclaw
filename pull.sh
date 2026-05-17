@@ -25,6 +25,7 @@ GATEWAYS=(
   "npay|/root/.openclaw-npay|18794|/tmp/openclaw-npay-gateway.log"
   "elitehopefx|/root/.openclaw-elitehopefx|18797|/tmp/openclaw-elitehopefx-gateway.log"
   "maljau|/root/.openclaw-maljau|18791|/tmp/openclaw-maljau-gateway.log"
+  "nooraiagent|/root/.openclaw-nooraiagent|18798|/root/.openclaw-nooraiagent/gateway.log"
 )
 
 DO_RESTART=1
