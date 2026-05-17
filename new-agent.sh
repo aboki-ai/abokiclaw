@@ -10,6 +10,7 @@
 #       [--port <port>] \
 #       [--model <provider/model>] \
 #       [--workspace-dir <path>[,<path>...]] \
+#       [--deepseek-key <sk-...>] \
 #       [--no-https] \
 #       [--start]
 #
@@ -51,7 +52,9 @@ MODEL="deepseek/deepseek-v4-flash"
 WS_DIRS=""
 DO_HTTPS=1
 DO_START=0
-DEEPSEEK_KEY="${DEEPSEEK_KEY:-sk-0f1d1516dbc541acbeff4e5c3ae89bd5}"
+# DeepSeek key: pass via --deepseek-key, $DEEPSEEK_KEY env, or reuse the key
+# already stored in an existing gateway's auth-profiles.json (default below).
+DEEPSEEK_KEY="${DEEPSEEK_KEY:-}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -62,6 +65,7 @@ while [[ $# -gt 0 ]]; do
     --port)           PORT="$2"; shift 2 ;;
     --model)          MODEL="$2"; shift 2 ;;
     --workspace-dir)  WS_DIRS="$2"; shift 2 ;;
+    --deepseek-key)   DEEPSEEK_KEY="$2"; shift 2 ;;
     --no-https)       DO_HTTPS=0; shift ;;
     --start)          DO_START=1; shift ;;
     -h|--help)        grep -E '^# ' "$0" | sed 's/^# \?//'; exit 0 ;;
@@ -83,8 +87,14 @@ LOG_FILE="/tmp/openclaw-${NAME}-gateway.log"
 
 # ---------- 1) verify bot + DNS ----------
 log "verifying Telegram bot + DNS"
-BOT_INFO=$(curl -s --max-time 10 "https://api.telegram.org/bot${BOT_TOKEN}/getMe" \
-  | python3 -c "import sys,json; d=json.load(sys.stdin); r=d.get('result',{}); print(f\"{d.get('ok')} @{r.get('username','?')} {r.get('id','?')}\")")
+# -4 forces IPv4: this VM has flaky IPv6 routing to api.telegram.org. Retry a few times.
+BOT_INFO=""
+for _bt in 1 2 3 4 5; do
+  BOT_INFO=$(curl -4 -s --max-time 20 "https://api.telegram.org/bot${BOT_TOKEN}/getMe" \
+    | python3 -c "import sys,json; d=json.load(sys.stdin); r=d.get('result',{}); print(f\"{d.get('ok')} @{r.get('username','?')} {r.get('id','?')}\")" 2>/dev/null)
+  [[ "$BOT_INFO" == True* ]] && break
+  sleep 3
+done
 [[ "$BOT_INFO" == True* ]] || die "bot token rejected by Telegram: $BOT_INFO"
 echo "  bot: $BOT_INFO"
 
@@ -146,17 +156,23 @@ echo "  config written"
 
 # ---------- 5) seed deepseek auth profile ----------
 log "seeding auth profile (deepseek key)"
+# Resolve the key if not given: reuse whatever an existing gateway already has.
+if [[ -z "$DEEPSEEK_KEY" ]]; then
+  for prev in /root/.openclaw-*/.openclaw/agents/main/agent/auth-profiles.json; do
+    [[ -f "$prev" ]] || continue
+    DEEPSEEK_KEY=$(python3 -c "import json,sys; print(json.load(open('$prev')).get('profiles',{}).get('deepseek:default',{}).get('key',''))" 2>/dev/null)
+    [[ -n "$DEEPSEEK_KEY" ]] && { echo "  reusing deepseek key from $prev"; break; }
+  done
+fi
+[[ -n "$DEEPSEEK_KEY" ]] || die "no DeepSeek key: pass --deepseek-key, set \$DEEPSEEK_KEY, or have an existing gateway with one"
 mkdir -p "$OPENCLAW_HOME_DIR/.openclaw/agents/main/agent"
 AUTH_PATH="$OPENCLAW_HOME_DIR/.openclaw/agents/main/agent/auth-profiles.json"
-python3 - <<EOF
+AUTH_PATH="$AUTH_PATH" DEEPSEEK_KEY="$DEEPSEEK_KEY" python3 - <<'EOF'
 import json, os
-p = "$AUTH_PATH"
-if os.path.exists(p):
-    oc = json.load(open(p))
-else:
-    oc = {"version": 1, "profiles": {}}
+p = os.environ["AUTH_PATH"]
+oc = json.load(open(p)) if os.path.exists(p) else {"version": 1, "profiles": {}}
 oc.setdefault("profiles", {})["deepseek:default"] = {
-    "type": "api_key", "provider": "deepseek", "key": "$DEEPSEEK_KEY",
+    "type": "api_key", "provider": "deepseek", "key": os.environ["DEEPSEEK_KEY"],
 }
 json.dump(oc, open(p, "w"), indent=2)
 os.chmod(p, 0o600)
@@ -226,20 +242,25 @@ fi
 
 # ---------- 8) register in pull.sh ----------
 log "adding $NAME to pull.sh GATEWAYS"
-NEW_LINE="  \"${NAME}|${OPENCLAW_HOME_DIR}|${PORT}|${LOG_FILE}\""
+# Pass the entry via env (NOT shell-interpolated into Python source — it
+# contains quotes that would break the string literal).
+NEW_ENTRY="  \"${NAME}|${OPENCLAW_HOME_DIR}|${PORT}|${LOG_FILE}\""
 # Insert before the closing ')' of GATEWAYS=()
-python3 - <<EOF
-import re
+NEW_ENTRY="$NEW_ENTRY" python3 - <<'EOF'
+import os, re
+entry = os.environ["NEW_ENTRY"]
 with open("pull.sh") as f:
     s = f.read()
-needle = re.compile(r"^(GATEWAYS=\(.*?)(\n\))", re.S | re.M)
-m = needle.search(s)
-if not m:
-    raise SystemExit("could not find GATEWAYS=() in pull.sh")
-new = m.group(1) + "\n${NEW_LINE}" + m.group(2)
-out = s[:m.start()] + new + s[m.end():]
-open("pull.sh", "w").write(out)
-print("  pull.sh updated")
+if entry.strip() in s:
+    print("  pull.sh already has this entry")
+else:
+    needle = re.compile(r"^(GATEWAYS=\(.*?)(\n\))", re.S | re.M)
+    m = needle.search(s)
+    if not m:
+        raise SystemExit("could not find GATEWAYS=() in pull.sh")
+    new = m.group(1) + "\n" + entry + m.group(2)
+    open("pull.sh", "w").write(s[:m.start()] + new + s[m.end():])
+    print("  pull.sh updated")
 EOF
 
 # ---------- 9) optional: start it ----------

@@ -23,6 +23,8 @@ GATEWAYS=(
   "gps|/root/.openclaw-gps|18790|/tmp/openclaw-gps-gateway.log"
   "abuja|/root/.openclaw-abuja|18793|/tmp/openclaw-abuja-gateway.log"
   "npay|/root/.openclaw-npay|18794|/tmp/openclaw-npay-gateway.log"
+  "elitehopefx|/root/.openclaw-elitehopefx|18797|/tmp/openclaw-elitehopefx-gateway.log"
+  "maljau|/root/.openclaw-maljau|18791|/tmp/openclaw-maljau-gateway.log"
 )
 
 DO_RESTART=1
@@ -124,6 +126,11 @@ if [[ $DO_PULL -eq 1 ]]; then
   log "stopping running gateways"
   stop_gateways
 
+  # Drop regenerated build artifacts before pull so they don't fight stash/pop.
+  # extensions/canvas/src/host/a2ui/.bundle.hash is written by pnpm build; it
+  # routinely conflicts with upstream changes and is always safe to re-checkout.
+  git checkout HEAD -- extensions/canvas/src/host/a2ui/.bundle.hash 2>/dev/null || true
+
   STASHED=0
   if ! git diff --quiet HEAD -- 2>/dev/null; then
     warn "uncommitted changes detected — stashing"
@@ -156,8 +163,8 @@ if [[ $DO_PULL -eq 1 ]]; then
   LOCK_AFTER=$(sha256sum pnpm-lock.yaml 2>/dev/null | awk '{print $1}')
   PKG_AFTER=$(sha256sum package.json   2>/dev/null | awk '{print $1}')
   if [[ $DO_INSTALL -eq 1 && ( "$LOCK_BEFORE" != "$LOCK_AFTER" || "$PKG_BEFORE" != "$PKG_AFTER" ) ]]; then
-    log "deps changed — pnpm install"
-    pnpm install
+    log "deps changed — pnpm install (CI=true skips the no-TTY confirm prompt)"
+    CI=true pnpm install
   else
     log "deps unchanged — skipping pnpm install"
   fi
