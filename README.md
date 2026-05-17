@@ -4,237 +4,478 @@
 
 This fork is a **surface rebrand** of upstream openclaw. The internal codebase — workspace package names (`@openclaw/*`), environment variables (`OPENCLAW_*`), state directory (`~/.openclaw/`), and all code identifiers — is kept identical to upstream so that pulling updates from openclaw stays low-friction. Only the user-facing labels are renamed.
 
-| Area | upstream | abokiclaw |
-|---|---|---|
-| npm package name | `openclaw` | `abokiclaw` |
-| CLI command (via `bin`) | `openclaw` | `abokiclaw` |
-| Fly.io app name | `openclaw` | `abokiclaw` |
-| Appcast channel title | OpenClaw | abokiclaw |
-| Git remote (`origin`) | — | `git@github.com:manniru/abokiclaw.git` |
+| Area                    | upstream   | abokiclaw                              |
+| ----------------------- | ---------- | -------------------------------------- |
+| npm package name        | `openclaw` | `abokiclaw`                            |
+| CLI command (via `bin`) | `openclaw` | `abokiclaw`                            |
+| Fly.io app name         | `openclaw` | `abokiclaw`                            |
+| Appcast channel title   | OpenClaw   | abokiclaw                              |
+| Git remote (`origin`)   | —          | `git@github.com:manniru/abokiclaw.git` |
 
-Everything else (env vars, config dir, internal packages, branding in logs/UI strings, Swift module names in `apps/macos/`, etc.) is still `openclaw`.
+Everything else (env vars, config dir, internal packages, branding in logs/UI strings, Swift module names in `apps/macos/`, etc.) is still `openclaw`. The exact, file-by-file divergence from upstream is documented in [`CLAUDE.md`](./CLAUDE.md).
 
 ---
 
 ## Table of contents
 
+- [Two ways this repo is used](#two-ways-this-repo-is-used)
 - [Requirements](#requirements)
-- [Clone this fork](#clone-this-fork)
-- [Install dependencies](#install-dependencies)
-- [Build from source](#build-from-source)
-- [Run](#run)
+- [Clone, install, build](#clone-install-build)
+- [Run a single gateway (dev / Mac)](#run-a-single-gateway-dev--mac)
+- [Multi-gateway deployment (the `kalu01` VM)](#multi-gateway-deployment-the-kalu01-vm)
+  - [Architecture](#architecture)
+  - [The operational scripts](#the-operational-scripts)
+  - [Provisioning a new agent](#provisioning-a-new-agent)
+  - [The `create-agent` skill (provision by chat)](#the-create-agent-skill-provision-by-chat)
+  - [Reboot persistence (systemd)](#reboot-persistence-systemd)
+  - [Public HTTPS via nginx-proxy-manager](#public-https-via-nginx-proxy-manager)
+  - [Google Cloud DNS automation](#google-cloud-dns-automation)
+  - [The AI model: DeepSeek](#the-ai-model-deepseek)
+  - [Per-gateway config invariants](#per-gateway-config-invariants)
+  - [Backups](#backups)
 - [Keeping this fork in sync with upstream](#keeping-this-fork-in-sync-with-upstream)
 - [Repo layout](#repo-layout)
-- [Common troubleshooting](#common-troubleshooting)
+- [Troubleshooting](#troubleshooting)
+- [Security posture](#security-posture)
 - [License](#license)
+
+---
+
+## Two ways this repo is used
+
+1. **Single gateway, dev / Mac** — clone, build, `pnpm openclaw …`. State in `~/.openclaw/`. This is upstream's normal model and what the _Run a single gateway_ section covers.
+2. **Multi-gateway deploy VM** (`kalu01`, `root@41.73.0.239`) — many fully isolated gateways side by side, each its own `OPENCLAW_HOME`, port, bot, HTTPS subdomain, workspace. Orchestrated by the fork-only scripts (`pull.sh`, `new-agent.sh`, `backup.sh`) and the `create-agent` skill. This is the _Multi-gateway deployment_ section and is the bulk of this README.
 
 ---
 
 ## Requirements
 
-- **Node** `>=22.14.0` (24 or 25 work fine; tested with Node 25.9)
-- **pnpm** `10.32.x` or newer (the `packageManager` field pins `pnpm@10.32.1`; later 10.x minors work)
+- **Node** `>= 22.14.0` (tested on 24.x; the deploy VM runs 24.12.0)
+- **pnpm** `10.32.x`+ (the deploy VM runs 11.1.0; `packageManager` pins a 10.x — bypass strictness with `COREPACK_ENABLE_STRICT=0` if needed)
 - **git** 2.40+
-- ~5 GB of free disk space (`node_modules` is ~1.5 GB, `dist/` is ~230 MB after build)
-- Platform: macOS (tested), Linux, or Windows via WSL2
+- ~5 GB free disk (`node_modules` ~1.5 GB, `dist/` ~230 MB)
+- Platform: macOS, Linux, or Windows/WSL2
 
-Verify your toolchain:
+---
 
-```bash
-node --version    # must be >= 22.14.0
-pnpm --version    # should be >= 10.32
-git --version
-```
-
-## Clone this fork
+## Clone, install, build
 
 ```bash
 git clone git@github.com:manniru/abokiclaw.git
 cd abokiclaw
+
+# remotes are preconfigured:
+#   origin   -> git@github.com:manniru/abokiclaw.git   (this fork)
+#   upstream -> https://github.com/openclaw/openclaw.git (read-only source)
+
+pnpm install                       # ~1–3 min; runs postinstall plugin staging
+pnpm ui:build                      # control-ui bundle (Vite) -> dist/control-ui/
+pnpm build                         # main build (tsdown + plugin-sdk dts) ~2–4 min
 ```
 
-This repo is already configured with two git remotes:
+Build order matters: `ui:build` **before** `build`. If a gateway ever logs
+`Control UI assets not found`, run `pnpm ui:build` again — `dist/control-ui/`
+can get cleaned by an aggressive `pnpm build`.
 
-- `origin` → `git@github.com:manniru/abokiclaw.git` (this fork)
-- `upstream` → `https://github.com/openclaw/openclaw.git` (source project — shallow, depth=1)
+---
 
-Verify:
+## Run a single gateway (dev / Mac)
 
 ```bash
-git remote -v
+node openclaw.mjs --help          # CLI entry (filename kept as upstream)
+pnpm abokiclaw --help             # via the renamed bin
+pnpm openclaw --help              # the underlying script name also works
+pnpm abokiclaw onboard            # guided first-run setup
+pnpm gateway:watch                # gateway in watch mode (dev)
 ```
 
-## Install dependencies
+State + config live in `~/.openclaw/` and honor `OPENCLAW_*` env vars (by
+design — see the rebrand trade-off above).
+
+On the **Mac** the upstream sync is automated by `./sync-mac.sh` (fetch +
+merge + install + build + bounce the `ai.openclaw.gateway` LaunchAgent +
+push). See `CLAUDE.md` for the Mac-specific LaunchAgent / `ssh -4` details.
+
+---
+
+## Multi-gateway deployment (the `kalu01` VM)
+
+### Architecture
+
+The deploy VM runs **N isolated OpenClaw gateways**, one per "agent". Each is
+completely independent — separate config, sessions, memory, paired devices,
+OAuth, Telegram/WhatsApp bot, public HTTPS vhost, and workspace. They share
+nothing except the single checkout they all run from and the host's
+nginx-proxy-manager.
+
+Per-agent layout:
+
+```
+/root/.openclaw-<name>/                      OPENCLAW_HOME for the agent
+  └── .openclaw/                             state dir (config, sessions, …)
+        ├── openclaw.json                    gateway + channel + model config
+        └── agents/main/agent/auth-profiles.json   model API keys (chmod 600)
+  └── workspace/                             agent workspace (symlinks to projects)
+/tmp/openclaw-<name>-gateway.log             stdout log (wiped on reboot)
+```
+
+The **authoritative fleet list lives in `pull.sh`** (`GATEWAYS=()` array).
+As provisioned in this deployment:
+
+| name        | port  | channel                    | HTTPS vhost            |
+| ----------- | ----- | -------------------------- | ---------------------- |
+| sufuri      | 18789 | Telegram `@sufuriagentbot` | sufuribot.esys.ng      |
+| gps         | 18790 | Telegram `@gpsagentbot`    | gpsbot.esys.ng         |
+| maljau      | 18791 | Telegram `@maljaubot`      | maljaubot.esys.ng      |
+| abuja       | 18793 | Telegram `@abujaaibot`     | abujabot.esys.ng       |
+| npay        | 18794 | Telegram `@npaybot`        | npaybot.esys.ng        |
+| elitehopefx | 18797 | WhatsApp `+234817…`        | elitehopefxbot.esys.ng |
+
+Ports 18791/18792/18795/18796 are also used by per-gateway loopback
+_sidecars_ (browser control etc.); `new-agent.sh` skips taken ports
+automatically.
+
+**Every CLI/gateway invocation on this VM needs:**
 
 ```bash
-pnpm install
+OPENCLAW_HOME=/root/.openclaw-<name> \
+OPENCLAW_ALLOW_ROOT=1 \
+GEMINI_CLI_TRUST_WORKSPACE=true \
+  pnpm openclaw <cmd> …
 ```
 
-This takes ~2–3 minutes on a fast connection and produces a ~1.5 GB `node_modules/` directory (monorepo with 85+ workspace packages). The install also runs a few postinstall steps (bundled plugin staging, a `@whiskeysockets/baileys` patch, git hooks wiring).
+- `OPENCLAW_ALLOW_ROOT=1` — upstream refuses to run as root by default; this VM is root-only.
+- `GEMINI_CLI_TRUST_WORKSPACE=true` — required if a gateway uses the Gemini CLI backend.
+- `OPENCLAW_HOME=…` — selects which isolated gateway you're operating on. **Omitting it targets the unused legacy `~/.openclaw/` home — almost always a mistake here.**
 
-If `pnpm` complains about the `packageManager` version pin, bypass it with:
+### The operational scripts
+
+All three are fork-only files at the repo root.
+
+**`pull.sh`** — sync + rebuild + restart the whole fleet:
 
 ```bash
-COREPACK_ENABLE_STRICT=0 pnpm install
+./pull.sh                  # git pull --rebase origin main, install (CI=true),
+                           # ui:build, build, restart ALL gateways
+./pull.sh --restart-only   # just bounce all gateways (use after config edits)
+./pull.sh --skip-build     # pull only
+./pull.sh --upstream       # also merge upstream/main before building
+./pull.sh --no-restart     # pull + build, leave gateways running old code
 ```
 
-## Build from source
+It stops gateways first, auto-checks-out the regenerated
+`extensions/canvas/src/host/a2ui/.bundle.hash` (so stash/pop stops
+conflicting), runs `pnpm install` with `CI=true` (skips the no-TTY
+modules-purge prompt), and starts each gateway from the `GATEWAYS` array with
+the right env. The stop-loop port set is derived from `GATEWAYS` — adding an
+entry needs no other edit.
 
-Two build steps, in order:
+**`new-agent.sh`** — provision one new isolated gateway (config + workspace +
+HTTPS + start):
 
 ```bash
-pnpm ui:build     # builds the control-ui bundle via Vite (~1s)
-pnpm build        # main build: tsdown + plugin-sdk dts + asset copy (~2–4 min)
+NPM_USER='…' NPM_PASS='…' ./new-agent.sh \
+  --name falcon \
+  --domain falconbot.esys.ng \
+  --bot-token '<telegram-token>' \
+  --bot-name 'Falcon' \
+  [--workspace-dir /root/proj-a,/root/proj-b] \
+  [--model deepseek/deepseek-v4-flash] \
+  [--deepseek-key sk-…] \
+  --start
 ```
 
-After `pnpm build` completes you should see:
+It verifies the bot (IPv4, retried), picks a free port, writes the isolated
+config, seeds the DeepSeek key (or reuses one from an existing gateway),
+adds the workspace to `~/.gemini/trustedFolders.json`, requests a Let's
+Encrypt cert + nginx-proxy-manager proxy host, registers the agent in
+`pull.sh`'s `GATEWAYS`, and (with `--start`) launches it and prints the
+dashboard URL. No secrets are hardcoded — the DeepSeek key comes from
+`--deepseek-key`, `$DEEPSEEK_KEY`, or an existing gateway's
+`auth-profiles.json`.
 
-```
-dist/
-├── index.js                        # CLI entry point
-├── control-ui/                     # web UI bundle
-├── plugin-sdk/                     # plugin SDK exports
-├── extensions/                     # channel extensions
-└── …                               # ~2600 files total, ~230 MB
-```
-
-## Run
-
-### CLI
-
-The CLI entry point is `openclaw.mjs` (filename kept as upstream for low-conflict merges). Invoke it directly:
+**`backup.sh`** — snapshot everything to a single tarball:
 
 ```bash
-node openclaw.mjs --help
-# or via pnpm (uses the renamed `bin` key):
-pnpm abokiclaw --help
+./backup.sh                       # ~/.openclaw-*/ + ~/.gemini/ -> /root/backups/openclaw-<UTC>.tar.gz
+./backup.sh --include-npm         # also the nginx-proxy-manager docker volume + /etc/letsencrypt
+./backup.sh --include-workspaces  # also the real project dirs the workspaces symlink to
+./backup.sh --restore <file.tar.gz>   # stop gateways, extract back into place
 ```
 
-If you want a global `abokiclaw` command on your `$PATH`:
+Output is `chmod 600` (it contains plaintext bot/API tokens). Excludes
+`node_modules`, `dist`, logs.
+
+### Provisioning a new agent
+
+Manual path: run `new-agent.sh` as above (you must point DNS yourself, or use
+the skill which does DNS for you). Chat path: the `create-agent` skill.
+
+Importing an existing agent from a backup of another VPS:
+
+1. Extract the backup's `root/.openclaw` to `/root/.openclaw-<name>/.openclaw`.
+2. Move its `workspace/` to `/root/.openclaw-<name>/workspace`.
+3. Rewrite live state files: `/root/.openclaw/` → `/root/.openclaw-<name>/`
+   (skip `.bak.*`, `.reset.*`, `.deleted.*`).
+4. `config set` the new port, `bind=lan`, `controlUi.allowedOrigins`,
+   `agents.defaults.workspace`, `gateway.trustedProxies`.
+5. Add a `trustedFolders.json` entry, NPM proxy + cert, `pull.sh` entry, start.
+
+(This is exactly how `elitehopefx` was imported.)
+
+### The `create-agent` skill (provision by chat)
+
+`skills/create-agent/` is auto-discovered as an `openclaw-bundled` skill, so
+**every gateway running from this checkout already has it** (`openclaw skills
+list` shows it `✓ ready`). It lets an operator provision a whole new gateway
+by messaging an existing bot:
+
+> "create a new agent named **falcon** with token `123456:ABC…`"
+
+The skill (`SKILL.md` = the playbook, `provision-agent.sh` = the worker):
+
+1. Parses name + bot token (rejects bad names; asks if missing).
+2. **Confirms** with the operator (tokens masked) before doing anything public.
+3. Verifies the bot, derives the subdomain from its username
+   (`@falconbot` → `falconbot.esys.ng`).
+4. Creates the Google Cloud DNS A record → the public IP (idempotent).
+5. Waits for DNS to resolve.
+6. Delegates to `new-agent.sh` (config, HTTPS, register, start).
+7. Reports the `@handle` + `https://…` URL.
+
+Config is via env with deploy-VM defaults (`OPENCLAW_REPO`,
+`OPENCLAW_DNS_SA_JSON`, `OPENCLAW_DNS_ZONE`, `OPENCLAW_DNS_PARENT`,
+`OPENCLAW_PUBLIC_IP`, `NPM_USER`/`NPM_PASS`, `DEEPSEEK_KEY`) so the skill is
+portable to another host by overriding them.
+
+> OpenClaw rejects workspace `skills/` **symlinks** that escape the workspace
+> root. The repo `skills/` directory is the correct, version-controlled home —
+> it is auto-loaded for all gateways; do not symlink it into a workspace.
+
+### Reboot persistence (systemd)
+
+The VM reboots unpredictably and wipes `/tmp` (including gateway logs),
+killing every gateway. Recovery is automated:
+
+```
+/etc/systemd/system/openclaw-gateways.service   (Type=oneshot, enabled)
+  ExecStart = /root/esystems/abokiclaw/pull.sh --restart-only
+```
 
 ```bash
-pnpm link --global
-abokiclaw --help
+systemctl status openclaw-gateways      # state
+systemctl start  openclaw-gateways      # bring the whole fleet up
+systemctl stop   openclaw-gateways      # kill all gateways
 ```
 
-### Onboarding
+After any reboot, the fleet self-heals via this unit. Manual recovery is just
+`./pull.sh --restart-only`.
 
-First-time setup installs the gateway daemon and walks you through authentication and channel configuration:
+### Public HTTPS via nginx-proxy-manager
 
-```bash
-pnpm abokiclaw onboard --install-daemon
-```
+The VM already runs **nginx-proxy-manager (NPM)** in Docker on ports
+80 / 81 / 443. **Do not install Caddy/another proxy.** Each `<name>bot.esys.ng`
+is an NPM _proxy host_ forwarding HTTP to `172.18.0.1:<gateway-port>` (the
+docker-bridge gateway IP), with a Let's Encrypt cert, websockets enabled, and
+forced SSL. TLS terminates at NPM; the gateway upstream is plain HTTP, which
+is why each gateway sets `controlUi.allowInsecureAuth=true`.
 
-### Dev mode
+- NPM API: `http://127.0.0.1:81/api/` (token via `POST /api/tokens`).
+- `new-agent.sh` / the skill add proxy hosts + certs through this API.
+- Default-site is set to redirect unknown `Host` (e.g. bare-IP hits) →
+  `https://abujabot.esys.ng`.
+- Direct `https://<ip>:<gatewayport>/` will **always** fail
+  (`ERR_SSL_PROTOCOL_ERROR`) — those ports are plain HTTP behind NPM, not TLS.
 
-Run the gateway in watch mode (auto-restart on code changes):
+### Google Cloud DNS automation
 
-```bash
-pnpm gateway:watch
-```
+DNS for `*.esys.ng` is Google Cloud DNS (project `manniru`, managed zone
+`esys`). The service-account JSON `google-cloud-service-account.json` (repo
+root, **git-excluded via `.git/info/exclude`, `chmod 600`**) has DNS-admin and
+is used by the `create-agent` skill to mint a short-lived access token (JWT
+bearer flow, RS256) and create the A record. Let's Encrypt HTTP-01 validation
+is flaky from this AS and rate-limited (5 failed auth/hour/identifier) — retry
+with backoff; on `rateLimited` wait for the stated retry-after.
 
-### Configuration and state
+> The service-account key grants DNS edit across ~27 zones. If it is ever
+> printed into a transcript or leaked, rotate it (IAM → Service Accounts →
+> `esys-dns-admin@manniru.iam.gserviceaccount.com` → Keys).
 
-Even under the abokiclaw label, the runtime still reads/writes `~/.openclaw/` and honors `OPENCLAW_*` environment variables (this is by design — see the rebrand trade-off above).
+### The AI model: DeepSeek
 
-Key env vars (from upstream docs):
+All gateways use **`deepseek/deepseek-v4-flash`** (OpenAI-compatible,
+`https://api.deepseek.com`). The key lives in each gateway's
+`~/.openclaw-<name>/.openclaw/agents/main/agent/auth-profiles.json` as the
+`deepseek:default` profile. The bundled `deepseek` plugin
+(`extensions/deepseek/`) ships the model catalog.
 
-| Env var | Purpose |
-|---|---|
-| `OPENCLAW_GATEWAY_TOKEN` | Auth token for the local gateway |
-| `OPENCLAW_STATE_DIR` | Override state directory (default `~/.openclaw`) |
-| `OPENCLAW_CONFIG_PATH` | Override config file path |
-| `OPENCLAW_EXTENSIONS` | Comma-separated extension allowlist |
-| `OPENCLAW_VARIANT` | Build variant selector |
+DeepSeek replaced the Gemini CLI backend because Gemini's OAuth desynced
+constantly: OpenClaw caches OAuth per-home in `auth-profiles.json` while the
+Gemini CLI caches in `~/.gemini/oauth_creds.json`; refresh tokens rotate and
+the two drift apart, producing a silent bot with `OAuth token refresh failed
+for google-gemini-cli` / `No credentials found`. If a Gemini-backed gateway is
+ever reintroduced and this recurs: copy fresh `access_token` /
+`refresh_token` / `expiry_date` from `~/.gemini/oauth_creds.json` into the
+home's `auth-profiles.json` (keep the `expires` ms key name) and
+`./pull.sh --restart-only`.
 
-See [`.env.example`](./.env.example) for the full list.
+### Per-gateway config invariants
 
-For the complete operations / channels / provider setup docs, refer to the [upstream documentation](https://github.com/openclaw/openclaw/tree/main/docs) — everything applies to this fork.
+`new-agent.sh` writes these into every `~/.openclaw-<name>/.openclaw/openclaw.json`:
+
+- `gateway.mode=local`, `gateway.port=<unique>`, `gateway.bind=lan`
+- `gateway.controlUi.allowedOrigins` = `["https://<vhost>","http://localhost:<port>","http://127.0.0.1:<port>"]`
+- `gateway.controlUi.allowInsecureAuth=true` (TLS at NPM)
+- `gateway.nodes.pairing.autoApproveCidrs=["0.0.0.0/0"]` — auto-approves the
+  **first** pairing only; scope/role/metadata _upgrades_ still need
+  `openclaw devices approve <requestId>`
+- `gateway.trustedProxies` includes `172.18.0.0/16` + loopback (so the real
+  client IP is read through NPM)
+- `channels.telegram.dmPolicy=open`, `allowFrom=["*"]`
+- `agents.defaults.model.primary=deepseek/deepseek-v4-flash`
+- `agents.defaults.workspace=/root/.openclaw-<name>/workspace`
+- a persisted `gateway.auth.token` (so the dashboard URL stays stable across
+  restarts); fetch it with
+  `OPENCLAW_HOME=… OPENCLAW_ALLOW_ROOT=1 pnpm openclaw dashboard --no-open`
+
+Browsers require HTTPS or `localhost` (secure context) to establish device
+identity — plain HTTP on a public IP is rejected by the browser regardless of
+the origin allowlist. Use the `https://<vhost>/#token=…` dashboard URL, or an
+SSH tunnel for localhost access.
+
+### Backups
+
+`./backup.sh` (see above). Restore disrupts running gateways (it stops them),
+so schedule it or run during a maintenance window. The default snapshot is
+small (configs/sessions/oauth); `--include-workspaces` makes it large.
+
+---
 
 ## Keeping this fork in sync with upstream
 
-Pull the latest openclaw changes into abokiclaw:
+This fork's sync model **is** merge commits (it overrides AGENTS.md's
+"no merge commits on main" rule, which is for openclaw maintainers).
+
+**On the deploy VM:** `./pull.sh --upstream` (pull origin, merge
+upstream/main, rebuild, restart fleet).
+
+**On the Mac:** `./sync-mac.sh` (full automated pipeline). Manual fallback:
 
 ```bash
 git fetch upstream
 git merge upstream/main
-
-# Conflicts will typically appear only in the handful of rebranded files:
-#   package.json   (name, bin, repo URLs)
-#   README.md      (this file)
-#   fly.toml       (app name)
-#   appcast.xml    (channel title)
-#
-# Resolution rule:
-#   - In conflicts, keep the abokiclaw versions of these 4 files
-#   - For everything else, take upstream (`git checkout --theirs <path>`)
-
-pnpm install      # if lockfile or dependencies changed
-pnpm ui:build
-pnpm build
-
-git push origin main
+# Conflicts appear only in the rebranded files (see CLAUDE.md for the exact
+# list). Keep ours for those; take upstream for everything else. In
+# package.json, take upstream's `version` bump.
+pnpm install            # if lockfile changed
+pnpm ui:build && pnpm build
+git push origin main    # GIT_SSH_COMMAND="ssh -4" on the Mac only
 ```
 
-If the upstream remote is still shallow and you hit pack-transfer errors, deepen the fetch:
+If `git fetch upstream` is slow/broken: `--deepen=50`, or
+`git -c http.version=HTTP/1.1 -c http.postBuffer=524288000 fetch upstream`.
 
-```bash
-git fetch upstream --deepen=50
-# or unshallow entirely (slower):
-# git fetch upstream --unshallow
-```
+The precise, file-by-file fork divergence and the conflict-resolution policy
+live in [`CLAUDE.md`](./CLAUDE.md) — read it before any merge.
 
-If GitHub closes the connection mid-fetch (large repo over HTTP/2), retry with HTTP/1.1:
-
-```bash
-git -c http.version=HTTP/1.1 -c http.postBuffer=524288000 fetch upstream
-```
+---
 
 ## Repo layout
 
 ```
 abokiclaw/
-├── openclaw.mjs                  # CLI entry — invoked by `abokiclaw` bin
-├── package.json                  # root, name="abokiclaw", bin=abokiclaw→openclaw.mjs
-├── pnpm-workspace.yaml           # workspace definition
+├── openclaw.mjs                  # CLI entry — invoked by the abokiclaw bin
+├── package.json                  # name="abokiclaw", bin=abokiclaw, pnpm aliases
 ├── src/                          # core TypeScript source
-├── packages/
-│   ├── plugin-sdk/               # @openclaw/plugin-sdk (not renamed)
-│   ├── memory-host-sdk/          # @openclaw/memory-host-sdk
-│   └── plugin-package-contract/
-├── extensions/                   # 80+ channel/tool extensions (whatsapp, telegram, discord, …)
-├── ui/                           # control-ui frontend source (Vite)
-├── apps/                         # platform apps (macos Swift, ios, android)
-├── skills/                       # agent skill definitions
-├── scripts/                      # build and ops scripts
+├── packages/                     # @openclaw/{plugin-sdk,memory-host-sdk,…} (NOT renamed)
+├── extensions/                   # 80+ channel/tool/provider plugins (telegram, whatsapp, deepseek, …)
+├── skills/                       # bundled agent skills (incl. fork-only create-agent/)
+├── ui/                           # control-ui frontend (Vite)
+├── apps/                         # macos (Swift) / ios / android
+├── scripts/                      # build + ops scripts (incl. fork-only publish-installer.sh)
 ├── docs/                         # upstream documentation
-├── test/                         # tests
-├── Dockerfile                    # container build
-├── docker-compose.yml            # compose stack
-├── fly.toml                      # Fly.io deploy (app = "abokiclaw")
-├── appcast.xml                   # Sparkle auto-update manifest
+├── CLAUDE.md                     # fork divergence + deploy runbook (read this)
+├── AGENTS.md                     # upstream maintainer guide (kept byte-identical)
+├── pull.sh                       # fork-only: fleet sync/build/restart
+├── new-agent.sh                  # fork-only: provision one isolated gateway
+├── backup.sh                     # fork-only: snapshot/restore all gateways
+├── sync-mac.sh                   # fork-only: Mac upstream-sync pipeline
+├── install.sh                    # fork-only: public one-liner installer
 └── dist/                         # build output (gitignored)
 ```
 
-## Common troubleshooting
+Fork-only files never exist upstream, so they never conflict on merge. The
+full divergence table is in `CLAUDE.md`.
 
-**`pnpm install` fails on macOS with native build errors**
-→ Install Xcode Command Line Tools: `xcode-select --install`.
+---
 
-**Build fails with "Cannot find module '@openclaw/…'"**
-→ You renamed a workspace package by accident. This fork leaves `@openclaw/*` names intact. Check `packages/*/package.json` and `extensions/*/package.json`.
+## Troubleshooting
 
-**Gateway can't find its state / config**
-→ By design it still uses `~/.openclaw/`. Don't move state unless you also change `OPENCLAW_STATE_DIR`.
+**`[openclaw] Refusing to run as root`** → prefix with `OPENCLAW_ALLOW_ROOT=1`
+(the deploy VM is root-only; `pull.sh`/`new-agent.sh` already do this).
 
-**Upstream merge produces thousands of conflicts**
-→ You probably renamed env vars or `~/.openclaw/` paths in source. Revert those — the rebrand is intentionally kept to 4 files.
+**Bot silent, no replies** → check the gateway log
+(`/tmp/openclaw-<name>-gateway.log`) for: `OAuth token refresh failed` /
+`No credentials found` (Gemini desync — see _The AI model_), the channel
+provider failing to start (WhatsApp shows a transient `ETIMEDOUT` at boot then
+auto-restarts — that's normal), or the message simply not arriving (check
+`getUpdates` is being consumed).
 
-**Slow `git fetch upstream`**
-→ Repo is ~150 MB over the wire. Use shallow fetch, or keep the existing `--depth=1` clone. See the sync section above.
+**`Control UI assets not found`** → `pnpm ui:build` (the `dist/control-ui/`
+dir got cleaned). No gateway restart needed; it serves assets from disk.
+
+**`device pairing required (requestId: …)`** → first pairing should
+auto-approve; scope/role upgrades need
+`OPENCLAW_HOME=… OPENCLAW_ALLOW_ROOT=1 pnpm openclaw devices approve <id>`.
+
+**`too many failed authorizations … rateLimited`** (Let's Encrypt) → 5
+failures/hour/identifier; wait for the stated retry-after, then retry.
+Verify the challenge path is externally reachable first.
+
+**`ERR_SSL_PROTOCOL_ERROR` hitting `https://<ip>:<port>/`** → expected; gateway
+ports are plain HTTP behind NPM. Use the `https://<vhost>/` URL.
+
+**Telegram getMe returns empty / JSON decode error** → flaky IPv6 to
+`api.telegram.org` on this VM. Use `curl -4`; `new-agent.sh` and the skill
+already force IPv4 and retry.
+
+**`pnpm install` aborts: `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`** → run
+with `CI=true` (pull.sh already does).
+
+**Upstream merge → thousands of conflicts** → you renamed an `OPENCLAW_*` env
+var, `@openclaw/*` package, or `~/.openclaw/` path. Revert; the rebrand is
+intentionally narrow (see `CLAUDE.md`).
+
+**`Cannot find module '@openclaw/…'`** → a workspace package got renamed by
+accident; this fork keeps `@openclaw/*` intact.
+
+---
+
+## Security posture
+
+This deployment is deliberately **wide-open per operator request** and is not
+a hostile-multi-tenant boundary:
+
+- `dmPolicy=open` + `allowFrom=["*"]` — anyone who finds a bot can DM it and
+  use its tools (file read/write within the workspace, exec, etc.).
+- `autoApproveCidrs=["0.0.0.0/0"]` — first device pairing auto-approves from
+  any IP.
+- `controlUi.allowInsecureAuth=true` — the only real gate left is the
+  per-gateway dashboard token in the URL hash.
+
+Do **not** "harden" these without being asked — it's an intentional choice for
+a personal, single-operator fleet. Real isolation between agents comes from
+the separate `OPENCLAW_HOME`s (separate creds/sessions/devices), not from
+per-bot auth. Keep `auth-profiles.json` (tokens) and
+`google-cloud-service-account.json` (DNS admin) `chmod 600` and out of git.
+
+---
 
 ## License
 
 MIT — same as upstream openclaw. See [LICENSE](./LICENSE).
 
-**Credit:** all substantive work is by the [openclaw](https://github.com/openclaw/openclaw) maintainers. This fork only renames the user-facing labels.
+**Credit:** all substantive engineering is by the
+[openclaw](https://github.com/openclaw/openclaw) maintainers. This fork only
+rebrands the user-facing surface and adds the deploy automation
+(`pull.sh` / `new-agent.sh` / `backup.sh` / the `create-agent` skill).
