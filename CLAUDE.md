@@ -15,7 +15,7 @@ The overrides below take precedence over `AGENTS.md` whenever they conflict.
 
 ### Rebrand scope — exact divergence from upstream
 
-There are exactly **24 files** that differ between this fork and `upstream/main`. Verify any time with:
+There are exactly **27 files** that differ between this fork and `upstream/main`. Verify any time with:
 
 ```bash
 git fetch upstream
@@ -73,11 +73,15 @@ log prefixes, and error-recovery hints are deliberately left untouched. The bann
 only place a new user notices the product name on first run; chasing every internal mention would 5–10×
 the merge-conflict surface for no real branding gain.
 
-**5. Fork-only files (6 files)** — never in upstream, no conflict possible
-- `CLAUDE.md` — this file (regular file, not a symlink to AGENTS.md unlike upstream)
-- `pull.sh` — deploy script for the 3-gateway server setup (sufuri/gps/abuja)
+**5. Fork-only files (9 files)** — never in upstream, no conflict possible
+- `CLAUDE.md` — this file. Upstream ships `CLAUDE.md` as a symlink to `AGENTS.md`; ours is a real
+  regular file, so `git diff` reports it as a **type change (`T`)**, not a content modification.
+- `pull.sh` — deploy script for the multi-gateway server setup (sufuri/gps/abuja/npay/nooraiagent…)
 - `sync-mac.sh` — Mac-local sync script (this machine): fetch+merge+install+build+bounce LaunchAgent+push
 - `new-agent.sh` — provisions a new isolated openclaw gateway on a deploy VM
+- `backup.sh` — deploy-server state backup script (supports `--lean` migration mode)
+- `skills/create-agent/SKILL.md` + `skills/create-agent/provision-agent.sh` — fork-only skill that
+  provisions new gateways from chat (added on the deploy server)
 - `install.sh` — public one-liner installer served at `https://abokiclaw.esys.ng/install.sh`. **Note:**
   upstream has its own `scripts/install.sh` (~90 KB, npm-based). Ours is at the repo root, ~290 lines,
   and clones+builds from source. Different file paths, no conflict.
@@ -89,7 +93,7 @@ the merge-conflict surface for no real branding gain.
 CLI entry script (`openclaw.mjs`), Swift modules, internal identifiers, deeper UI strings (system messages,
 tool prefixes, talk avatars, i18n locale bundles), the favicon-32.png / apple-touch-icon.png / favicon.ico
 raster fallbacks, Dockerfile, Mac LaunchAgent path management. **Do not rename or restyle anything outside
-the 24 files above** without first updating this list — renames there create thousands of merge conflicts
+the 27 files above** without first updating this list — renames there create thousands of merge conflicts
 on every upstream pull and defeat the entire fork strategy.
 
 ### Local-only state outside the repo (track separately, not in git)
@@ -98,8 +102,12 @@ These exist on the user's Mac but aren't tracked here. Document them in this sec
 - `~/Library/LaunchAgents/ai.openclaw.gateway.plist` — `ProgramArguments` rewritten to point at
   `/Users/mannir/esystems/abokiclaw/dist/index.js` instead of the global npm install. Backup at
   `ai.openclaw.gateway.plist.bak.<epoch>` if you ever need to revert.
-- `~/.openclaw/openclaw.json` — gateway `auth.mode` set to `"none"` (was `"token"`); the token is
-  preserved in the file so you can flip back. Bind is `loopback`, so this is localhost-only.
+- `~/.openclaw/openclaw.json` — gateway `auth.mode = "token"` and `gateway.bind = "lan"` (0.0.0.0).
+  LAN bind was set to allow `pnpm abokiclaw qr` mobile-app pairing; token auth keeps it gated. To
+  lock back down for localhost-only: set `gateway.bind = "loopback"` and bounce the LaunchAgent.
+  Also: `channels.telegram.dmPolicy = "open"` + `allowFrom: ["*"]` (anyone can DM the bot — set
+  intentionally); `agents.defaults.model.primary = "anthropic/claude-opus-4-6"` (doctor migrated
+  the legacy `claude-cli/...` form). `commands.ownerAllowFrom = ["telegram:295837129"]`.
 - `.git/info/exclude` — local-only ignores: conversation `/export` files (`2026-*-help-me-to-clone-this-*.txt`),
   `.playwright-mcp/`, `abokiclaw-*.png` screenshots from playwright runs, `.env.publish` (config for
   `scripts/publish-installer.sh`).
@@ -115,8 +123,11 @@ maintainers, not this fork. This fork's sync model **is** merge commits.
 ./sync-mac.sh --no-push  # local-only: skip the push to origin
 ```
 
-`sync-mac.sh` automates the keep-ours-on-conflict policy for all 14 fork files (special-cases
-`package.json` to take upstream's `version` bump). It aborts on unexpected conflicts and tells you
+`sync-mac.sh` automates the keep-ours-on-conflict policy for all 27 fork files. **Special case:
+`package.json` is taken from upstream wholesale, then our 4 fork fields (name, description, repo
+URLs, `bin.abokiclaw`) are spliced back in.** The old strategy (keep ours + graft only `version`)
+caused dependency drift on large merges — see commit `b1ef40a89f` where a stale `patchedDependencies`
+entry broke `pnpm install`. It aborts on unexpected conflicts and tells you
 what to do.
 
 **Manual fallback** (if the script breaks):

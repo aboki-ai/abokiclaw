@@ -6,7 +6,7 @@
 #   1. Verify working tree is clean
 #   2. git fetch upstream main
 #   3. git merge upstream/main (auto-resolves the standard rebrand-file conflicts)
-#   4. Verify divergence list is still exactly the 13 tracked fork files
+#   4. Verify divergence list is still exactly the 27 tracked fork files
 #   5. pnpm install (only if lockfile changed) — uses ssh -4 to dodge IPv6 issues
 #   6. pnpm ui:build && pnpm build
 #   7. launchctl bootout/bootstrap — bounce the AbokiClaw gateway daemon
@@ -45,7 +45,7 @@ LAUNCHD_LABEL="ai.openclaw.gateway"
 GATEWAY_PORT=18789
 GATEWAY_LOG="$HOME/.openclaw/logs/gateway.log"
 
-# ours-on-conflict allowlist — the 13 files tracked in CLAUDE.md
+# ours-on-conflict allowlist — the files tracked in CLAUDE.md
 OURS_FILES=(
   "CLAUDE.md"
   "README.md"
@@ -218,7 +218,7 @@ fi
 
 # ---------- 3. verify divergence ----------
 
-log "verifying divergence list (expect exactly the 24 tracked files)"
+log "verifying divergence list (expect exactly the 27 tracked files)"
 # Compare against the merge-base, not upstream/main, so unmerged upstream
 # commits don't show up as false positives.
 MERGE_BASE="$(git merge-base HEAD upstream/main)"
@@ -227,7 +227,7 @@ DIVERGENCE_COUNT="$(printf '%s\n' "$DIVERGENCE_LIST" | wc -l | tr -d ' ')"
 printf '%s\n' "$DIVERGENCE_LIST" | sed 's/^/  /'
 echo ""
 if [[ "$DIVERGENCE_COUNT" -ne 24 ]]; then
-  warn "divergence is $DIVERGENCE_COUNT files, expected 24 — review the list above and CLAUDE.md (decide intentionally: revert or add to CLAUDE.md)"
+  warn "divergence is $DIVERGENCE_COUNT files, expected 27 — review the list above and CLAUDE.md (decide intentionally: revert or add to CLAUDE.md)"
 fi
 
 # ---------- 4. install ----------
