@@ -374,6 +374,12 @@ This was done once (kalu01 → GCP `34.35.30.97`). The proven playbook:
    owner (it was), just `git clone` the private repo — far cleaner than
    rsyncing the 800M working tree. Then `pnpm install && pnpm ui:build &&
 pnpm build`.
+   3a. **Add swap before building.** A fresh GCP VM has no swap; ~7.7G RAM
+   minus the running gateways starves `tsdown` → the build is OOM-killed
+   (and then every `openclaw` call, since they stale-rebuild). Run:
+   `fallocate -l 8G /swapfile && chmod 600 /swapfile && mkswap /swapfile
+   && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab
+   && sysctl -w vm.swappiness=30`.
 4. `./backup.sh --restore <tarball>` (auto-confirm with `echo y |`), drop the
    SA JSON into the repo + `.git/info/exclude` it, then bring NPM up:
    `cd /root/esystems/esystems-npm && docker compose up -d`. The docker
@@ -395,6 +401,34 @@ request`. Stop + `systemctl disable` the old `openclaw-gateways` unit and
 
 Keep the old VM's `~/.openclaw-*` state intact until the new one is verified
 — it is the rollback.
+
+### Importing one existing agent (single-VM consolidation)
+
+Folding a standalone agent VM into the fleet (done for elitehopefx,
+shekarau, zazutv). Distinct from the bulk migration above:
+
+1. **Find the real home.** Source agents usually run as a non-root user
+   via `systemd --user`, with state in `/home/<user>/.openclaw/` — NOT
+   `/root`. Read it off the running process: `tr '\0' '\n' < /proc/$PID/environ
+| grep HOME=`. The `/root/.openclaw` there is often an empty `configure` stub.
+2. **Lean-tar that home** excluding `plugin-runtime-deps`, `npm`, `canvas`,
+   `logs/*.log`, `tui` (often 95%+ of size — a 2.6G home → ~14M). Relay
+   source→jump→target; verify `sha256sum` end to end.
+3. On the target: extract to `/root/.openclaw-<name>/` with `.openclaw/`
+   and `workspace/` split out; **rewrite `/home/<user>/.openclaw` → the new
+   path in every live file** (`grep -rlI`, skipping `.bak`/`.reset`/`.deleted`).
+4. Refresh `dist` once if stale (swap must exist — see above), then apply
+   the per-gateway invariants via `openclaw config set`, picking a free port
+   and a persisted `gateway.auth.token`. The DeepSeek/other auth profiles
+   ride along in the imported `auth-profiles.json` — keep them.
+5. Subdomain = the bot's username (`@ZazuTVBot` → `zazutvbot.esys.ng`):
+   create the A-record via the SA JWT, add the NPM cert + proxy host,
+   register in `pull.sh` `GATEWAYS=()`, commit/push.
+6. **Decommission the source first**, or its Telegram bot keeps a
+   `getUpdates` poller and the new gateway crash-loops: as that user,
+   `systemctl --user disable --now openclaw-gateway.service` + kill the
+   `dist/index.js gateway` proc. Then start the new gateway and verify
+   `https://<sub>/` is 200.
 
 ---
 

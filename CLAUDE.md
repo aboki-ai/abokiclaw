@@ -115,7 +115,8 @@ These exist on the user's Mac but aren't tracked here. Document them in this sec
 
 **Deploy VM** (`root@34.35.30.97`, GCP, Ubuntu 26.04, host `abokiclaw.africa-south1-a`; migrated
 here from the decommissioned `kalu01`/`41.73.0.239`, which is retained as a rollback):
-- Runs the full fleet (8 gateways as of the migration) — see `pull.sh` `GATEWAYS=()`. Each invocation
+- Runs the full fleet — see `pull.sh` `GATEWAYS=()` for the authoritative list (do not hardcode
+  a count; it grows as agents are imported). Each invocation
   needs `OPENCLAW_HOME=/root/.openclaw-<name> OPENCLAW_ALLOW_ROOT=1 GEMINI_CLI_TRUST_WORKSPACE=true`.
 - `/etc/systemd/system/openclaw-gateways.service` — oneshot unit, `ExecStart=pull.sh --restart-only`,
   enabled; the reboot-recovery path (the VM wipes `/tmp`, killing gateway logs/processes).
@@ -123,6 +124,10 @@ here from the decommissioned `kalu01`/`41.73.0.239`, which is retained as a roll
   `.git/info/exclude`. Used by the `create-agent` skill and DNS repointing.
 - `/root/esystems/esystems-npm/` — nginx-proxy-manager compose + data + letsencrypt (host bind
   mounts, NOT docker volumes); `backup.sh --include-npm` captures it.
+- **8G swapfile is mandatory** (`/swapfile`, in `/etc/fstab`, `vm.swappiness=30`). ~7.7G RAM;
+  with ~10 gateways resident (~0.5G each) a `tsdown`/`pnpm build` is OOM-killed (SIGKILL) —
+  and since every stale-dist `openclaw` call auto-rebuilds, that wedges all CLI ops. Check
+  `swapon --show` before any build or migration.
 - **SSH is currently password auth** — hardening (key-only, rotate password + the SA key that was
   transferred over password SSH) is an open security to-do; see README *Security posture*.
 - Full deploy + VM-migration runbook: `README.md` (Multi-gateway deployment section).
