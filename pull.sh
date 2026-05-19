@@ -27,6 +27,7 @@ GATEWAYS=(
   "maljau|/root/.openclaw-maljau|18791|/tmp/openclaw-maljau-gateway.log"
   "nooraiagent|/root/.openclaw-nooraiagent|18798|/root/.openclaw-nooraiagent/gateway.log"
   "emirelinkbot|/root/.openclaw-emirelinkbot|18801|/tmp/openclaw-emirelinkbot-gateway.log"
+  "shekarau|/root/.openclaw-shekarau|18802|/tmp/openclaw-shekarau-gateway.log"
 )
 
 DO_RESTART=1
