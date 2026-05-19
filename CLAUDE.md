@@ -76,7 +76,8 @@ the merge-conflict surface for no real branding gain.
 **5. Fork-only files (9 files)** — never in upstream, no conflict possible
 - `CLAUDE.md` — this file. Upstream ships `CLAUDE.md` as a symlink to `AGENTS.md`; ours is a real
   regular file, so `git diff` reports it as a **type change (`T`)**, not a content modification.
-- `pull.sh` — deploy script for the multi-gateway server setup (sufuri/gps/abuja/npay/nooraiagent…)
+- `pull.sh` — deploy script for the multi-gateway server. Fleet is whatever is
+  listed in its `GATEWAYS=()` array (the source of truth — do not enumerate elsewhere)
 - `sync-mac.sh` — Mac-local sync script (this machine): fetch+merge+install+build+bounce LaunchAgent+push
 - `new-agent.sh` — provisions a new isolated openclaw gateway on a deploy VM
 - `backup.sh` — deploy-server state backup script (supports `--lean` migration mode)
@@ -111,6 +112,20 @@ These exist on the user's Mac but aren't tracked here. Document them in this sec
 - `.git/info/exclude` — local-only ignores: conversation `/export` files (`2026-*-help-me-to-clone-this-*.txt`),
   `.playwright-mcp/`, `abokiclaw-*.png` screenshots from playwright runs, `.env.publish` (config for
   `scripts/publish-installer.sh`).
+
+**Deploy VM** (`root@34.35.30.97`, GCP, Ubuntu 26.04, host `abokiclaw.africa-south1-a`; migrated
+here from the decommissioned `kalu01`/`41.73.0.239`, which is retained as a rollback):
+- Runs the full fleet (8 gateways as of the migration) — see `pull.sh` `GATEWAYS=()`. Each invocation
+  needs `OPENCLAW_HOME=/root/.openclaw-<name> OPENCLAW_ALLOW_ROOT=1 GEMINI_CLI_TRUST_WORKSPACE=true`.
+- `/etc/systemd/system/openclaw-gateways.service` — oneshot unit, `ExecStart=pull.sh --restart-only`,
+  enabled; the reboot-recovery path (the VM wipes `/tmp`, killing gateway logs/processes).
+- `google-cloud-service-account.json` at repo root — DNS-admin secret, `chmod 600`, git-excluded via
+  `.git/info/exclude`. Used by the `create-agent` skill and DNS repointing.
+- `/root/esystems/esystems-npm/` — nginx-proxy-manager compose + data + letsencrypt (host bind
+  mounts, NOT docker volumes); `backup.sh --include-npm` captures it.
+- **SSH is currently password auth** — hardening (key-only, rotate password + the SA key that was
+  transferred over password SSH) is an open security to-do; see README *Security posture*.
+- Full deploy + VM-migration runbook: `README.md` (Multi-gateway deployment section).
 
 ### Upstream sync workflow — overrides AGENTS.md "no merge commits on main"
 The "main: no merge commits; rebase on latest origin/main" rule in `AGENTS.md` applies to openclaw
@@ -149,9 +164,10 @@ git diff --name-status upstream/main..HEAD
 # either revert the change (take upstream) or add it to the table.
 ```
 
-There's also `pull.sh` in the repo for the deploy server (3 gateways: sufuri/gps/abuja). That script
-calls `git pull --rebase origin main` (not upstream merge) and then rebuilds + restarts via `nohup`.
-Use `./pull.sh --upstream` on the deploy server to also merge upstream/main during a sync.
+There's also `pull.sh` in the repo for the deploy server (fleet defined in its `GATEWAYS=()`
+array). That script calls `git pull --rebase origin main` (not upstream merge) and then rebuilds +
+restarts via `nohup`. Use `./pull.sh --upstream` on the deploy server to also merge upstream/main
+during a sync. Full deploy/runbook + the VM-migration playbook live in `README.md`.
 
 ### Not applicable to this fork — skip when AGENTS.md references them
 - Maintainer skills: `$openclaw-pr-maintainer`, `$openclaw-release-maintainer`, `$openclaw-ghsa-maintainer`,

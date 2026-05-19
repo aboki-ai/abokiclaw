@@ -22,7 +22,7 @@ Everything else (env vars, config dir, internal packages, branding in logs/UI st
 - [Requirements](#requirements)
 - [Clone, install, build](#clone-install-build)
 - [Run a single gateway (dev / Mac)](#run-a-single-gateway-dev--mac)
-- [Multi-gateway deployment (the `kalu01` VM)](#multi-gateway-deployment-the-kalu01-vm)
+- [Multi-gateway deployment (the GCP VM)](#multi-gateway-deployment-the-gcp-vm)
   - [Architecture](#architecture)
   - [The operational scripts](#the-operational-scripts)
   - [Provisioning a new agent](#provisioning-a-new-agent)
@@ -44,7 +44,7 @@ Everything else (env vars, config dir, internal packages, branding in logs/UI st
 ## Two ways this repo is used
 
 1. **Single gateway, dev / Mac** — clone, build, `pnpm openclaw …`. State in `~/.openclaw/`. This is upstream's normal model and what the _Run a single gateway_ section covers.
-2. **Multi-gateway deploy VM** (`kalu01`, `root@41.73.0.239`) — many fully isolated gateways side by side, each its own `OPENCLAW_HOME`, port, bot, HTTPS subdomain, workspace. Orchestrated by the fork-only scripts (`pull.sh`, `new-agent.sh`, `backup.sh`) and the `create-agent` skill. This is the _Multi-gateway deployment_ section and is the bulk of this README.
+2. **Multi-gateway deploy VM** (`root@34.35.30.97`, GCP, Ubuntu 26.04, host `abokiclaw.africa-south1-a`) — many fully isolated gateways side by side, each its own `OPENCLAW_HOME`, port, bot, HTTPS subdomain, workspace. Orchestrated by the fork-only scripts (`pull.sh`, `new-agent.sh`, `backup.sh`) and the `create-agent` skill. This is the _Multi-gateway deployment_ section and is the bulk of this README. (The prior host `kalu01` / `41.73.0.239` was decommissioned during the GCP migration and kept only as a rollback window.)
 
 ---
 
@@ -98,7 +98,12 @@ push). See `CLAUDE.md` for the Mac-specific LaunchAgent / `ssh -4` details.
 
 ---
 
-## Multi-gateway deployment (the `kalu01` VM)
+## Multi-gateway deployment (the GCP VM)
+
+> **Current deploy host:** `root@34.35.30.97` (GCP, Ubuntu 26.04, hostname
+> `abokiclaw.africa-south1-a`). SSH is currently **password auth** — see
+> _Security posture_ for the hardening to-do. Migrated here from the old
+> `kalu01` / `41.73.0.239` box (now decommissioned, retained as a rollback).
 
 ### Architecture
 
@@ -122,14 +127,19 @@ Per-agent layout:
 The **authoritative fleet list lives in `pull.sh`** (`GATEWAYS=()` array).
 As provisioned in this deployment:
 
-| name        | port  | channel                    | HTTPS vhost            |
-| ----------- | ----- | -------------------------- | ---------------------- |
-| sufuri      | 18789 | Telegram `@sufuriagentbot` | sufuribot.esys.ng      |
-| gps         | 18790 | Telegram `@gpsagentbot`    | gpsbot.esys.ng         |
-| maljau      | 18791 | Telegram `@maljaubot`      | maljaubot.esys.ng      |
-| abuja       | 18793 | Telegram `@abujaaibot`     | abujabot.esys.ng       |
-| npay        | 18794 | Telegram `@npaybot`        | npaybot.esys.ng        |
-| elitehopefx | 18797 | WhatsApp `+234817…`        | elitehopefxbot.esys.ng |
+| name         | port  | channel                     | HTTPS vhost            |
+| ------------ | ----- | --------------------------- | ---------------------- |
+| sufuri       | 18789 | Telegram `@sufuriagentbot`  | sufuribot.esys.ng      |
+| gps          | 18790 | Telegram `@gpsagentbot`     | gpsbot.esys.ng         |
+| maljau       | 18791 | Telegram `@maljaubot`       | maljaubot.esys.ng      |
+| abuja        | 18793 | Telegram `@abujaaibot`      | abujabot.esys.ng       |
+| npay         | 18794 | Telegram `@npaybot`         | npaybot.esys.ng        |
+| elitehopefx  | 18797 | WhatsApp `+234817…`         | elitehopefxbot.esys.ng |
+| nooraiagent  | 18798 | Telegram `@nooraiagent_bot` | nooraiagentbot.esys.ng |
+| emirelinkbot | 18801 | Telegram `@emirelinkbot`    | emirelinkbot.esys.ng   |
+
+This list drifts as agents are added — **`pull.sh`'s `GATEWAYS=()` array is
+the source of truth**, not this table.
 
 Ports 18791/18792/18795/18796 are also used by per-gateway loopback
 _sidecars_ (browser control etc.); `new-agent.sh` skips taken ports
@@ -348,6 +358,43 @@ SSH tunnel for localhost access.
 `./backup.sh` (see above). Restore disrupts running gateways (it stops them),
 so schedule it or run during a maintenance window. The default snapshot is
 small (configs/sessions/oauth); `--include-workspaces` makes it large.
+
+### Migrating the whole fleet to a new VM
+
+This was done once (kalu01 → GCP `34.35.30.97`). The proven playbook:
+
+1. **On the source**: `./backup.sh --lean --include-npm` → a ~58M tarball
+   (8 gateway homes + `~/.gemini` + the full NPM bind-mount: DB + proxy
+   hosts + issued certs — so **no cert re-issue / no Let's Encrypt
+   rate-limit risk** on the target).
+2. `scp` the tarball **and** `google-cloud-service-account.json` (the
+   git-excluded DNS-admin secret) to the new VM.
+3. **On the new VM**: install prereqs (`pnpm`, `docker` + compose, `pyjwt`).
+   If the VM's own `~/.ssh` key is already authorized on GitHub as the repo
+   owner (it was), just `git clone` the private repo — far cleaner than
+   rsyncing the 800M working tree. Then `pnpm install && pnpm ui:build &&
+pnpm build`.
+4. `./backup.sh --restore <tarball>` (auto-confirm with `echo y |`), drop the
+   SA JSON into the repo + `.git/info/exclude` it, then bring NPM up:
+   `cd /root/esystems/esystems-npm && docker compose up -d`. The docker
+   bridge gateway IP must be `172.18.0.1` for the restored proxy configs to
+   reach the gateways unchanged — verify with
+   `docker network inspect esystems-npm_default`.
+5. **Stop the source fleet _before or at_ cutover.** A Telegram bot allows
+   exactly one `getUpdates` poller; if both VMs run the same tokens the new
+   gateways crash-loop with `Conflict: terminated by other getUpdates
+request`. Stop + `systemctl disable` the old `openclaw-gateways` unit and
+   kill its `openclaw` processes.
+6. Repoint every `*bot.esys.ng` A-record to the new IP via the SA JWT
+   (same flow the `create-agent` skill uses), then on the new VM install the
+   `openclaw-gateways` systemd unit and `./pull.sh --restart-only`.
+7. Verify each vhost: `curl -sI --resolve <host>:443:<newip> https://<host>/`
+   should be `200`. Transient `502/503` right after start = a gateway still
+   binding or flapping on the Telegram conflict; recheck after the source
+   fleet is fully down.
+
+Keep the old VM's `~/.openclaw-*` state intact until the new one is verified
+— it is the rollback.
 
 ---
 
