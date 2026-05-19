@@ -106,17 +106,26 @@ fi
 # Gemini CLI shared state
 [[ -d /root/.gemini ]] && LIST+=(/root/.gemini)
 
-# NPM (HTTPS termination): docker volume
+# NPM (HTTPS termination). nginx-proxy-manager uses HOST BIND MOUNTS, not
+# docker volumes — discover the real source dirs from the container itself
+# (.../data holds the SQLite db + proxy_host nginx confs; .../letsencrypt
+# holds the issued *bot.esys.ng certs). Fall back to the known path.
 if [[ $INCLUDE_NPM -eq 1 ]]; then
-  if [[ -d /var/lib/docker/volumes ]]; then
-    # Match esystems-npm_* (the compose project we saw earlier)
-    while IFS= read -r vol; do
-      LIST+=("$vol")
-    done < <(find /var/lib/docker/volumes -maxdepth 1 -type d -name 'esystems-npm_*' 2>/dev/null)
-    # Also include the live letsencrypt+config inside the running container if mounted as a host bind
-    [[ -d /etc/letsencrypt ]] && LIST+=(/etc/letsencrypt)
+  NPM_ROOT="/root/esystems/esystems-npm"
+  if [[ -d "$NPM_ROOT" ]]; then
+    # Compose root holds data/ (SQLite + proxy_host confs) and letsencrypt/
+    # (issued *bot.esys.ng certs) — the actual container bind sources.
+    LIST+=("$NPM_ROOT")
   else
-    warn "no /var/lib/docker/volumes — skipping NPM"
+    # Discover bind sources straight from the container as a fallback.
+    if command -v docker >/dev/null 2>&1 && docker inspect nginx-proxy-manager >/dev/null 2>&1; then
+      while IFS= read -r src; do
+        [[ -n "$src" && -d "$src" ]] && LIST+=("$src")
+      done < <(docker inspect nginx-proxy-manager \
+        --format '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}{{"\n"}}{{end}}{{end}}' 2>/dev/null)
+    else
+      warn "could not locate nginx-proxy-manager data — skipping NPM"
+    fi
   fi
 fi
 
