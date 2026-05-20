@@ -102,7 +102,7 @@ agent's env if importing this skill elsewhere:
 | `OPENCLAW_DNS_SA_JSON`  | `$OPENCLAW_REPO/google-cloud-service-account.json` | GCP service account with Cloud DNS admin     |
 | `OPENCLAW_DNS_ZONE`     | `esys`                                             | Cloud DNS managed-zone name                  |
 | `OPENCLAW_DNS_PARENT`   | `esys.ng`                                          | parent domain for the subdomain              |
-| `OPENCLAW_PUBLIC_IP`    | `41.73.0.239`                                      | IP the A record points to                    |
+| `OPENCLAW_PUBLIC_IP`    | `34.35.30.97`                                      | IP the A record points to                    |
 | `NPM_USER` / `NPM_PASS` | —                                                  | nginx-proxy-manager admin creds (HTTPS step) |
 | `DEEPSEEK_KEY`          | reused from an existing gateway                    | DeepSeek API key for the model               |
 

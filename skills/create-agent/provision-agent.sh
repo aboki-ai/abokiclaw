@@ -16,7 +16,7 @@
 #                        default: $OPENCLAW_REPO/google-cloud-service-account.json
 #   OPENCLAW_DNS_ZONE    Cloud DNS managed-zone name        default: esys
 #   OPENCLAW_DNS_PARENT  parent domain                      default: esys.ng
-#   OPENCLAW_PUBLIC_IP   IP the A record points to          default: 41.73.0.239
+#   OPENCLAW_PUBLIC_IP   IP the A record points to          default: 34.35.30.97
 #   NPM_USER / NPM_PASS  nginx-proxy-manager admin creds (for the HTTPS step)
 #   DEEPSEEK_KEY         DeepSeek API key (or reused from an existing gateway)
 #
@@ -28,7 +28,7 @@ OPENCLAW_REPO="${OPENCLAW_REPO:-/root/esystems/abokiclaw}"
 OPENCLAW_DNS_SA_JSON="${OPENCLAW_DNS_SA_JSON:-$OPENCLAW_REPO/google-cloud-service-account.json}"
 OPENCLAW_DNS_ZONE="${OPENCLAW_DNS_ZONE:-esys}"
 OPENCLAW_DNS_PARENT="${OPENCLAW_DNS_PARENT:-esys.ng}"
-OPENCLAW_PUBLIC_IP="${OPENCLAW_PUBLIC_IP:-41.73.0.239}"
+OPENCLAW_PUBLIC_IP="${OPENCLAW_PUBLIC_IP:-34.35.30.97}"
 
 NAME="" BOT_TOKEN="" BOT_NAME="" WS_DIRS="" MODEL=""
 while [[ $# -gt 0 ]]; do
