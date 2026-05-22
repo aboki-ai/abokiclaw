@@ -19,8 +19,9 @@ cd "$REPO_DIR"
 
 # Gateway definitions: name|home|port|log
 GATEWAYS=(
-  "sufuri|/root/.openclaw-sufuri|18789|/tmp/openclaw-sufuri-gateway.log"
-  "gps|/root/.openclaw-gps|18790|/tmp/openclaw-gps-gateway.log"
+  # Disabled 2026-05-22 to free CPU for the active fleet; re-enable by removing the leading "#".
+  # "sufuri|/root/.openclaw-sufuri|18789|/tmp/openclaw-sufuri-gateway.log"
+  # "gps|/root/.openclaw-gps|18790|/tmp/openclaw-gps-gateway.log"
   "abuja|/root/.openclaw-abuja|18793|/tmp/openclaw-abuja-gateway.log"
   "npay|/root/.openclaw-npay|18794|/tmp/openclaw-npay-gateway.log"
   "elitehopefx|/root/.openclaw-elitehopefx|18797|/tmp/openclaw-elitehopefx-gateway.log"
