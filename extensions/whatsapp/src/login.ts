@@ -15,26 +15,84 @@ export async function loginWeb(
   waitForConnection?: typeof waitForWaConnection,
   runtime: RuntimeEnv = defaultRuntime,
   accountId?: string,
+  // Fork (abokiclaw): when set, link via WhatsApp's 8-char pairing code
+  // instead of QR. Digits only; "+", spaces, and dashes are stripped.
+  phoneNumber?: string,
 ) {
   const cfg = getRuntimeConfig();
   const account = resolveWhatsAppAccount({ cfg, accountId });
   const socketTiming = resolveWhatsAppSocketTiming(cfg);
   const restoredFromBackup = await restoreCredsFromBackupIfNeeded(account.authDir);
-  const onQr = (qr: string) => {
-    runtime.log("Open the WhatsApp app, go to Linked Devices, then scan this QR:");
-    void renderQrTerminal(qr)
-      .then((output) => {
-        runtime.log(output.endsWith("\n") ? output.slice(0, -1) : output);
-      })
-      .catch((err) => {
-        runtime.error(`failed rendering WhatsApp QR: ${String(err)}`);
-      });
-  };
+  const usePairingCode = typeof phoneNumber === "string" && phoneNumber.trim().length > 0;
+  const sanitizedPhone = usePairingCode ? phoneNumber!.replace(/[^0-9]/g, "") : "";
+  if (usePairingCode && sanitizedPhone.length < 8) {
+    throw new Error(
+      `--phone-number must be an E.164 phone number with at least 8 digits; got "${phoneNumber}"`,
+    );
+  }
+  const onQr = usePairingCode
+    ? () => {
+        // pairing-code flow: suppress QR rendering entirely.
+      }
+    : (qr: string) => {
+        runtime.log("Open the WhatsApp app, go to Linked Devices, then scan this QR:");
+        void renderQrTerminal(qr)
+          .then((output) => {
+            runtime.log(output.endsWith("\n") ? output.slice(0, -1) : output);
+          })
+          .catch((err) => {
+            runtime.error(`failed rendering WhatsApp QR: ${String(err)}`);
+          });
+      };
   let sock = await createWaSocket(false, verbose, {
     authDir: account.authDir,
     ...socketTiming,
     onQr,
   });
+  if (usePairingCode) {
+    // requestPairingCode only works on a fresh (unregistered) session.
+    const isRegistered = Boolean(
+      (sock as unknown as { authState?: { creds?: { registered?: boolean } } }).authState?.creds
+        ?.registered,
+    );
+    if (isRegistered) {
+      runtime.log(
+        success(
+          "WhatsApp session already linked; no pairing code needed. Re-running connection check…",
+        ),
+      );
+    } else {
+      // Baileys needs a moment to complete the noise handshake before the
+      // server will issue a pairing code.
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      try {
+        const code = await sock.requestPairingCode(sanitizedPhone);
+        const pretty = code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+        runtime.log(
+          [
+            "",
+            success(`📱 WhatsApp pairing code:  ${pretty}`),
+            "",
+            `On the phone for +${sanitizedPhone}:`,
+            "  1. Open WhatsApp → Settings (or ⋮) → Linked Devices",
+            "  2. Tap 'Link a Device'",
+            "  3. Tap 'Link with phone number instead'",
+            `  4. Enter the code above:  ${pretty}`,
+            "",
+            "Waiting for confirmation…",
+            "",
+          ].join("\n"),
+        );
+      } catch (err) {
+        runtime.error(
+          danger(
+            `Could not request a WhatsApp pairing code: ${String(err)}. Retry without --phone-number to fall back to the QR flow.`,
+          ),
+        );
+        throw err;
+      }
+    }
+  }
   logInfo("Waiting for WhatsApp connection...", runtime);
   try {
     const result = await waitForWhatsAppLoginResult({

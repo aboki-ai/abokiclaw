@@ -365,6 +365,11 @@ export type ChannelAuthAdapter = {
     runtime: RuntimeEnv;
     verbose?: boolean;
     channelInput?: string | null;
+    // Fork (abokiclaw): when set, channel may use a code-based linking flow
+    // (e.g. WhatsApp `requestPairingCode`) instead of the default QR flow.
+    // E.164 phone number, e.g. "+2348012345678". Channels that don't support
+    // code-based linking can ignore it.
+    phoneNumber?: string;
   }) => Promise<void>;
 };
 

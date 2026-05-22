@@ -256,6 +256,10 @@ export async function registerChannelsCli(
     .description("Link a channel account (if supported)")
     .option("--channel <channel>", "Channel alias (auto when only one is configured)")
     .option("--account <id>", "Account id (accountId)")
+    .option(
+      "--phone-number <e164>",
+      "WhatsApp only: link via 8-char pairing code instead of QR (E.164 number, e.g. +2348012345678)",
+    )
     .option("--verbose", "Verbose connection logs", false)
     .action(async (opts) => {
       await runChannelsCommandWithDanger(async () => {
@@ -264,6 +268,7 @@ export async function registerChannelsCli(
             channel: opts.channel as string | undefined,
             account: opts.account as string | undefined,
             verbose: Boolean(opts.verbose),
+            phoneNumber: opts.phoneNumber as string | undefined,
           },
           defaultRuntime,
         );

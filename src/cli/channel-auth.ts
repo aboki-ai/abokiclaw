@@ -23,6 +23,9 @@ type ChannelAuthOptions = {
   channel?: string;
   account?: string;
   verbose?: boolean;
+  // Fork (abokiclaw): used by WhatsApp code-based linking. See
+  // `extensions/whatsapp/src/login.ts`.
+  phoneNumber?: string;
 };
 
 type ChannelPlugin = NonNullable<ReturnType<typeof getChannelPlugin>>;
@@ -249,6 +252,7 @@ export async function runChannelLogin(
     runtime,
     verbose: Boolean(opts.verbose),
     channelInput,
+    ...(opts.phoneNumber ? { phoneNumber: opts.phoneNumber } : {}),
   });
   await reconcileGatewayRuntimeAfterLocalLogin({
     cfg,
