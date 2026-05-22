@@ -29,6 +29,9 @@ GATEWAYS=(
   "emirelinkbot|/root/.openclaw-emirelinkbot|18801|/tmp/openclaw-emirelinkbot-gateway.log"
   "shekarau|/root/.openclaw-shekarau|18802|/tmp/openclaw-shekarau-gateway.log"
   "zazutv|/root/.openclaw-zazutv|18805|/tmp/openclaw-zazutv-gateway.log"
+  "hudarecites|/root/.openclaw-hudarecites|18806|/tmp/openclaw-hudarecites-gateway.log"
+  "abokifather|/root/.openclaw-abokifather|18809|/tmp/openclaw-abokifather-gateway.log"
+  "abokiai|/root/.openclaw-abokiai|18810|/tmp/openclaw-abokiai-gateway.log"
 )
 
 DO_RESTART=1
