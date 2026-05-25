@@ -19,20 +19,32 @@ cd "$REPO_DIR"
 
 # Gateway definitions: name|home|port|log
 GATEWAYS=(
-  # Disabled 2026-05-22 to free CPU for the active fleet; re-enable by removing the leading "#".
-  # "sufuri|/root/.openclaw-sufuri|18789|/tmp/openclaw-sufuri-gateway.log"
-  # "gps|/root/.openclaw-gps|18790|/tmp/openclaw-gps-gateway.log"
-  "abuja|/root/.openclaw-abuja|18793|/tmp/openclaw-abuja-gateway.log"
+  # Active fleet (7) — kept enabled to fit the 4-core / 15 GiB VM.
   "npay|/root/.openclaw-npay|18794|/tmp/openclaw-npay-gateway.log"
   "elitehopefx|/root/.openclaw-elitehopefx|18797|/tmp/openclaw-elitehopefx-gateway.log"
-  "maljau|/root/.openclaw-maljau|18791|/tmp/openclaw-maljau-gateway.log"
-  "nooraiagent|/root/.openclaw-nooraiagent|18798|/root/.openclaw-nooraiagent/gateway.log"
-  "emirelinkbot|/root/.openclaw-emirelinkbot|18801|/tmp/openclaw-emirelinkbot-gateway.log"
   "shekarau|/root/.openclaw-shekarau|18802|/tmp/openclaw-shekarau-gateway.log"
   "zazutv|/root/.openclaw-zazutv|18805|/tmp/openclaw-zazutv-gateway.log"
   "hudarecites|/root/.openclaw-hudarecites|18806|/tmp/openclaw-hudarecites-gateway.log"
   "abokifather|/root/.openclaw-abokifather|18809|/tmp/openclaw-abokifather-gateway.log"
   "abokiai|/root/.openclaw-abokiai|18810|/tmp/openclaw-abokiai-gateway.log"
+  # Disabled to free CPU/RAM for the active fleet. Re-enable by removing leading "#".
+  # 2026-05-22: sufuri + gps disabled (load 16 on 4 cores).
+  # "sufuri|/root/.openclaw-sufuri|18789|/tmp/openclaw-sufuri-gateway.log"
+  # "gps|/root/.openclaw-gps|18790|/tmp/openclaw-gps-gateway.log"
+  # 2026-05-25: 12 more disabled after agent-creator added 8 new bots; full 19 hit load 24 + OOM.
+  # "abuja|/root/.openclaw-abuja|18793|/tmp/openclaw-abuja-gateway.log"
+  # "maljau|/root/.openclaw-maljau|18791|/tmp/openclaw-maljau-gateway.log"
+  # "nooraiagent|/root/.openclaw-nooraiagent|18798|/root/.openclaw-nooraiagent/gateway.log"
+  # "emirelinkbot|/root/.openclaw-emirelinkbot|18801|/tmp/openclaw-emirelinkbot-gateway.log"
+  # "esystems|/root/.openclaw-esystems|18792|/tmp/openclaw-esystems-gateway.log"
+  # "binauamar|/root/.openclaw-binauamar|18813|/tmp/openclaw-binauamar-gateway.log"
+  # "maitamabot|/root/.openclaw-maitamabot|18814|/tmp/openclaw-maitamabot-gateway.log" # moved to dedicated meezzybot-gateway.service (auto-restart)
+  # "imamunabot|/root/.openclaw-imamunabot|18817|/tmp/openclaw-imamunabot-gateway.log"
+  # "maitamasbot|/root/.openclaw-maitamasbot|18820|/tmp/openclaw-maitamasbot-gateway.log"
+  # "asl-bot|/root/.openclaw-asl-bot|18790|/tmp/openclaw-asl-bot-gateway.log"
+  # "izzyinkbot|/root/.openclaw-izzyinkbot|18821|/tmp/openclaw-izzyinkbot-gateway.log"
+  # "anayahaibot|/root/.openclaw-anayahaibot|18824|/tmp/openclaw-anayahaibot-gateway.log"
+  # "weddinggptbot|/root/.openclaw-weddinggptbot|18825|/tmp/openclaw-weddinggptbot-gateway.log"
 )
 
 DO_RESTART=1
