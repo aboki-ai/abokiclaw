@@ -36,7 +36,7 @@ export async function loginWeb(
       }
     : (qr: string) => {
         runtime.log("Open the WhatsApp app, go to Linked Devices, then scan this QR:");
-        void renderQrTerminal(qr)
+        void renderQrTerminal(qr, { small: true })
           .then((output) => {
             runtime.log(output.endsWith("\n") ? output.slice(0, -1) : output);
           })
