@@ -3,21 +3,19 @@ import { setTimeout as delay } from "node:timers/promises";
 import { WebSocket } from "ws";
 import { PROTOCOL_VERSION } from "../../../../dist/gateway/protocol/index.js";
 import { renderBitmapTextPngBase64 } from "../../../../test/helpers/live-image-probe.ts";
+import { waitForWebSocketOpen } from "../websocket-open.mjs";
 import { createJsonlRequestTailer } from "./jsonl-request-tail.mjs";
-import { waitForWebSocketOpen } from "./open-websocket.mjs";
+import { readPositiveIntEnv } from "./limits.mjs";
 
 const port = process.env.PORT;
 const token = process.env.OPENCLAW_GATEWAY_TOKEN;
 const appServerLog =
   process.env.OPENCLAW_CODEX_MEDIA_PATH_APP_SERVER_LOG ??
   "/tmp/openclaw-codex-media-path-app-server.jsonl";
-const timeoutSeconds = Number.parseInt(
-  process.env.OPENCLAW_CODEX_MEDIA_PATH_TIMEOUT_SECONDS ?? "180",
-  10,
-);
-const logTailMaxBytes = Number.parseInt(
-  process.env.OPENCLAW_CODEX_MEDIA_PATH_LOG_TAIL_MAX_BYTES ?? `${2 * 1024 * 1024}`,
-  10,
+const timeoutSeconds = readPositiveIntEnv("OPENCLAW_CODEX_MEDIA_PATH_TIMEOUT_SECONDS", 180);
+const logTailMaxBytes = readPositiveIntEnv(
+  "OPENCLAW_CODEX_MEDIA_PATH_LOG_TAIL_MAX_BYTES",
+  2 * 1024 * 1024,
 );
 
 if (!port || !token) {
@@ -35,10 +33,7 @@ function sha256Base64(data) {
 }
 
 const loggedRequests = createJsonlRequestTailer(appServerLog, {
-  maxReadBytes:
-    Number.isSafeInteger(logTailMaxBytes) && logTailMaxBytes > 0
-      ? logTailMaxBytes
-      : 2 * 1024 * 1024,
+  maxReadBytes: logTailMaxBytes,
 });
 
 async function waitFor(label, predicate, timeoutMs) {
@@ -119,7 +114,7 @@ async function connectGateway() {
         },
         reject: (error) => {
           clearTimeout(timer);
-          reject(error);
+          reject(toLintErrorObject(error, "Non-Error rejection"));
         },
       });
       ws.send(JSON.stringify({ type: "req", id, method, params: params ?? {} }));
@@ -240,4 +235,18 @@ try {
   );
 } finally {
   await gateway.close();
+}
+
+function toLintErrorObject(value, fallbackMessage) {
+  if (value instanceof Error) {
+    return value;
+  }
+  if (typeof value === "string") {
+    return new Error(value);
+  }
+  const error = new Error(fallbackMessage, { cause: value });
+  if ((typeof value === "object" && value !== null) || typeof value === "function") {
+    Object.assign(error, value);
+  }
+  return error;
 }
