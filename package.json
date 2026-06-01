@@ -3,15 +3,15 @@
   "version": "2026.6.1",
   "description": "abokiclaw \u2014 personal AI assistant (fork of openclaw/openclaw)",
   "keywords": [],
-  "homepage": "https://github.com/manniru/abokiclaw#readme",
+  "homepage": "https://github.com/aboki-ai/abokiclaw#readme",
   "bugs": {
-    "url": "https://github.com/manniru/abokiclaw/issues"
+    "url": "https://github.com/aboki-ai/abokiclaw/issues"
   },
   "license": "MIT",
   "author": "",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/manniru/abokiclaw.git"
+    "url": "git+https://github.com/aboki-ai/abokiclaw.git"
   },
   "bin": {
     "abokiclaw": "openclaw.mjs"
