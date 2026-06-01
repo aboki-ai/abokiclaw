@@ -1,5 +1,61 @@
 # 🦞 abokiclaw
 
+> [!IMPORTANT]
+> ### Announcing the Open-Sourcing of the Aboki AI Stack
+> **Celebrating 20 Years of Building Aboki AI — June 1, 2006 to June 1, 2026**
+> 
+> Today, June 1, 2026, marks a milestone two decades in the making. We are proud to announce that Brilliant Esystems Limited is open-sourcing AbokiClaw, the first component in a phased release of the complete Aboki AI ecosystem. Over the coming months, we will progressively open-source the remaining Aboki AI systems and modules to the public, including:
+> 
+> * **Aboki Mobile App**
+> * **WhatsApp Chatbot**
+> * **Telegram Chatbot**
+> * **SMS Gateway**
+> * **RCS Messaging System**
+> * **Aboki IVR (Interactive Voice Response)**
+> * **Aboki AVR (Automated Voice Response)**
+> 
+> This release is our way of giving back to the global developer community and celebrating 20 years of innovation in intelligent automation.
+> 
+> #### Where It All Began
+> Our journey started on June 1, 2006, with the development of **MannirMacro** — a program capable of generating automation scripts based on user activity, such as mouse movements, menu navigation, and tab selection. MannirMacro was inspired by WinMacro, an early Windows macro recorder and player developed by S. Senthil Kumar. WinMacro captured mouse movements, clicks, and keyboard input using Windows hooking mechanisms — rather than recording video — and replayed those actions to automate repetitive tasks, producing exceptionally small macro files in the process.
+> 
+> From that foundation, we set out on a long-term mission: to build a system capable of observing user behavior and automating tasks intelligently and autonomously. What began as simple input recording has, over twenty years, evolved into a comprehensive agentic platform.
+> 
+> #### Why We Are Open-Sourcing Now
+> In recent years, the technology landscape has shifted dramatically. Many AI companies now release autonomous AI agents powered by large language models (LLMs) to handle complex tasks. The emergence of frameworks such as OpenClaw has made building AI agents and automation pipelines more accessible than ever.
+> 
+> In light of these advances, we have made the decision to open-source the entire Aboki AI stack — including all repositories, systems, and supporting infrastructure — to the public. Our goal is simple: to help humanity by democratizing access to intelligent automation.
+> 
+> #### About the Aboki Ecosystem
+> The Aboki project is maintained and developed by **Brilliant Esystems Limited**, under our Research & Development Department. Our vision is to build a complete agentic ecosystem — named **Aboki** — that can integrate seamlessly with any user's social media and communication platforms, connect to the metaverse, and power the creation and deployment of intelligent NPCs (Non-Player Characters) that users can interact with naturally.
+> 
+> Our mission is to make AI agents accessible to everyone. With Aboki, anyone can build, create, develop, and deploy their own AI agent. These agents can connect across a wide range of channels, including:
+> 
+> * SMS
+> * WhatsApp
+> * Telegram
+> * IVR & Voice Calls
+> * RCS Messaging
+> * And many more — wherever your users are
+> 
+> Aboki agents are designed to be omnipresent and modular, with dedicated components such as:
+> 
+> * **Agentic Finance** — intelligent financial services and automation
+> * **Agentic Marketplace** — a platform for discovering, sharing, and monetizing AI agents
+> * **Agentic Commerce** — automated, agent-driven commerce and transactions
+> 
+> …with more modules planned as the ecosystem grows.
+> 
+> #### Join Us
+> We warmly invite developers, contributors, partners, and investors to be part of this journey. Whether you want to contribute code, build on the Aboki platform, or explore investment and partnership opportunities, we would love to hear from you.
+> 
+> 📧 **Email**: brilliantesystems@gmail.com
+> 
+> *Together, let's build the future of AI agents — for everyone.*
+> 
+> — **The Aboki AI Team, Brilliant Esystems Limited**
+
+---
 **abokiclaw** is a personal fork of [openclaw/openclaw](https://github.com/openclaw/openclaw) — a personal AI assistant that runs on your own devices and answers you on the channels you already use (WhatsApp, Telegram, Slack, Discord, Signal, iMessage, Microsoft Teams, Matrix, Google Chat, and 15+ others).
 
 This fork is a **surface rebrand** of upstream openclaw. The internal codebase — workspace package names (`@openclaw/*`), environment variables (`OPENCLAW_*`), state directory (`~/.openclaw/`), and all code identifiers — is kept identical to upstream so that pulling updates from openclaw stays low-friction. Only the user-facing labels are renamed.
