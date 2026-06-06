@@ -19,8 +19,8 @@ import {
 import { detectBinary } from "../infra/detect-binary.js";
 import { runCommandWithTimeout } from "../process/exec.js";
 import type { RuntimeEnv } from "../runtime.js";
-import { normalizeOptionalString } from "../shared/string-coerce.js";
-import { stylePromptTitle } from "../terminal/prompt-style.js";
+import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
+import { stylePromptTitle } from "../../packages/terminal-core/src/prompt-style.js";
 import { resolveConfigDir, shortenHomeInString, shortenHomePath, sleep } from "../utils.js";
 import { VERSION } from "../version.js";
 import type { NodeManagerChoice, OnboardMode, ResetScope } from "./onboard-types.js";

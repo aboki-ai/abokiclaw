@@ -41,10 +41,26 @@ describe("control-ui-i18n placeholder validation", () => {
 
 describe("control-ui-i18n translation runtime resolution", () => {
   it("uses the in-tree OpenClaw LLM model catalog", () => {
-    expect(resolveTranslationModel()).toMatchObject({
-      id: "gpt-5.5",
-      provider: "openai",
-    });
+    const keys = ["OPENCLAW_CONTROL_UI_I18N_PROVIDER", "OPENCLAW_CONTROL_UI_I18N_MODEL", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"];
+    const saved: Record<string, string | undefined> = {};
+    for (const key of keys) {
+      saved[key] = process.env[key];
+      delete process.env[key];
+    }
+    try {
+      expect(resolveTranslationModel()).toMatchObject({
+        id: "gpt-5.5",
+        provider: "openai",
+      });
+    } finally {
+      for (const key of keys) {
+        if (saved[key] !== undefined) {
+          process.env[key] = saved[key];
+        } else {
+          delete process.env[key];
+        }
+      }
+    }
   });
 });
 
