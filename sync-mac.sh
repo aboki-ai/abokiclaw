@@ -182,9 +182,9 @@ DST = "package.json"
 with open(SRC) as f: u = json.load(f)
 u["name"] = "abokiclaw"
 u["description"] = "abokiclaw — personal AI assistant (fork of openclaw/openclaw)"
-u["homepage"] = "https://github.com/manniru/abokiclaw#readme"
-u["bugs"] = {"url": "https://github.com/manniru/abokiclaw/issues"}
-u["repository"] = {"type": "git", "url": "git+https://github.com/manniru/abokiclaw.git"}
+u["homepage"] = "https://github.com/aboki-ai/abokiclaw#readme"
+u["bugs"] = {"url": "https://github.com/aboki-ai/abokiclaw/issues"}
+u["repository"] = {"type": "git", "url": "git+https://github.com/aboki-ai/abokiclaw.git"}
 bin = u.get("bin", {})
 if isinstance(bin, dict) and "openclaw" in bin and "abokiclaw" not in bin:
     bin["abokiclaw"] = bin.pop("openclaw")
