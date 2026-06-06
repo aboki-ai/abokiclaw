@@ -1,3 +1,4 @@
+// Plugin Update Unchanged Docker tests cover plugin update unchanged docker script behavior.
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -74,6 +75,13 @@ describe("plugin update unchanged Docker E2E", () => {
     );
     expect(script).toContain('"--- plugin update output ---"');
     expect(script).toContain('"--- local registry output ---"');
+  });
+
+  it("waits for the local registry process during cleanup", () => {
+    const script = readFileSync(PLUGIN_UPDATE_SCENARIO_SCRIPT, "utf8");
+
+    expect(script).toContain('openclaw_e2e_stop_process "${registry_pid:-}"');
+    expect(script).not.toContain('kill "$registry_pid"');
   });
 
   it("bounds corrupt plugin update commands and prints diagnostics on hangs", () => {

@@ -1,3 +1,4 @@
+// Restart Mac tests cover restart mac script behavior.
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -72,6 +73,15 @@ describe("scripts/restart-mac.sh", () => {
       'run_step "verify gateway port ${GATEWAY_PORT} (unsigned)" verify_gateway_port_listening "${GATEWAY_PORT}"',
     );
     expect(script).not.toContain("lsof -iTCP:${GATEWAY_PORT} -sTCP:LISTEN | head -n 5 || true");
+  });
+
+  it("keeps the default restart log scoped to the current worktree lock", () => {
+    const script = readFileSync(restartScriptPath, "utf8");
+
+    expect(script).toContain(
+      'LOG_PATH="${OPENCLAW_RESTART_LOG:-${TMPDIR:-/tmp}/openclaw-restart-${LOCK_KEY}.log}"',
+    );
+    expect(script).not.toContain('LOG_PATH="${OPENCLAW_RESTART_LOG:-/tmp/openclaw-restart.log}"');
   });
 
   it("prefers the freshly packaged app unless an explicit app bundle is set", () => {
